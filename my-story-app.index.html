@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StoryChat AI</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#7c3aed" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { background: #0b0d12; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+    header {
+      background: #131620; padding: 12px 16px; display: flex; align-items: center; gap: 10px;
+      border-bottom: 1px solid #232836; position: sticky; top: 0; z-index: 20;
+    }
+    header h1 { font-size: 1.05rem; font-weight: 700; color: #a78bfa; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button { cursor: pointer; border: none; border-radius: 10px; padding: 8px 14px; font-weight: 600; font-size: 0.84rem; transition: opacity 0.15s, background 0.15s; }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #7c3aed; color: #fff; }
+    .btn-secondary { background: #232836; color: #e2e8f0; padding: 6px 12px; }
+    .btn-danger { background: #7f1d1d; color: #fecaca; padding: 6px 10px; }
+    .btn-success { background: #065f46; color: #a7f3d0; padding: 6px 10px; }
+    .link-btn { background: transparent; color: #a78bfa; padding: 6px 0; font-size: 0.82rem; font-weight: 600; text-decoration: underline; }
+    .container { max-width: 780px; width: 100%; margin: 0 auto; padding: 14px; flex: 1; display: flex; flex-direction: column; }
+    .hidden { display: none !important; }
+
+    /* Cards & Forms */
+    .card { background: #131620; border: 1px solid #232836; border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+    .story-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+    .story-top h2 { font-size: 1.04rem; font-weight: 700; color: #f8fafc; }
+    .badge { background: #2e1065; color: #c4b5fd; font-size: 0.68rem; padding: 3px 8px; border-radius: 99px; font-weight: 700; white-space: nowrap; }
+    .badge.live { background: #064e3b; color: #6ee7b7; }
+    .badge.paused { background: #450a0a; color: #fca5a5; }
+    .card p { font-size: 0.87rem; color: #94a3b8; line-height: 1.45; margin-bottom: 10px; }
+
+    label { display: block; font-size: 0.76rem; color: #cbd5e1; margin: 10px 0 4px; font-weight: 600; }
+    input, textarea, select {
+      width: 100%; background: #0b0d12; color: #f8fafc; border: 1px solid #2a3042;
+      border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: #7c3aed; }
+    textarea { min-height: 68px; resize: vertical; }
+    .row-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+    /* Genre Filter Chips */
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 6px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { background: #181c28; color: #cbd5e1; border: 1px solid #2a3042; border-radius: 99px; padding: 6px 12px; font-size: 0.78rem; white-space: nowrap; }
+    .chip.active { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+
+    /* Auth Box */
+    .welcome-box { max-width: 440px; margin: 28px auto 0; padding: 24px 20px; width: 100%; }
+    .welcome-box h2 { font-size: 1.35rem; margin-bottom: 6px; text-align: center; }
+    .welcome-box .sub { text-align: center; margin-bottom: 14px; }
+    .auth-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .auth-tabs button { flex: 1; background: #181c28; color: #94a3b8; }
+    .auth-tabs button.active { background: #7c3aed; color: #fff; }
+    .full-btn { width: 100%; padding: 11px; margin-top: 12px; font-size: 0.94rem; }
+    .auth-links { display: flex; justify-content: space-between; margin-top: 10px; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #232836; padding-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn { background: #181c28; color: #94a3b8; padding: 7px 14px; border-radius: 99px; font-size: 0.82rem; }
+    .tab-btn.active { background: #7c3aed; color: #fff; }
+
+    /* Admin Dashboard */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .stat-card { background: #131620; border: 1px solid #232836; border-radius: 12px; padding: 12px; }
+    .stat-card .val { font-size: 1.35rem; font-weight: 800; color: #c4b5fd; }
+    .stat-card .lbl { font-size: 0.72rem; color: #94a3b8; margin-top: 2px; }
+    .meta-line { font-size: 0.76rem; color: #64748b; margin-top: 4px; }
+    .transcript-box { background: #0b0d12; border: 1px solid #232836; border-radius: 10px; padding: 12px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .t-msg { padding: 8px 10px; border-radius: 8px; font-size: 0.84rem; line-height: 1.4; white-space: pre-wrap; }
+    .t-msg.user { background: #2e1065; color: #ede9fe; align-self: flex-end; max-width: 85%; }
+    .t-msg.assistant { background: #181c28; color: #e2e8f0; align-self: flex-start; max-width: 92%; }
+    .summary-box { background: #181c28; border-left: 3px solid #7c3aed; padding: 10px 12px; border-radius: 8px; font-size: 0.8rem; color: #cbd5e1; white-space: pre-wrap; margin-bottom: 8px; }
+
+    /* Group Chat Area */
+    #chat-box { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 8px 0 14px; min-height: 68vh; }
+    .msg-row { display: flex; gap: 8px; align-items: flex-end; max-width: 88%; }
+    .msg-row.assistant { align-self: flex-start; }
+    .msg-row.user { align-self: flex-end; flex-direction: row-reverse; }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 0.72rem; color: #fff; text-transform: uppercase;
+    }
+    .msg-name { font-size: 0.72rem; font-weight: 700; margin-bottom: 2px; margin-left: 4px; }
+    .msg { padding: 9px 13px; border-radius: 14px; line-height: 1.45; font-size: 0.93rem; white-space: pre-wrap; }
+    .msg.assistant { background: #181c28; color: #f1f5f9; border-bottom-left-radius: 4px; border: 1px solid #262c3d; }
+    .msg.user { background: #7c3aed; color: #fff; border-bottom-right-radius: 4px; }
+    .msg em { color: #cbd5e1; font-style: italic; opacity: 0.9; }
+    .narrator { align-self: center; font-size: 0.79rem; color: #94a3b8; font-style: italic; background: #131620; padding: 5px 12px; border-radius: 99px; border: 1px solid #232836; text-align: center; }
+
+    #chat-form { display: flex; gap: 8px; padding: 10px 0 6px; border-top: 1px solid #232836; position: sticky; bottom: 0; background: #0b0d12; }
+    #chat-input { flex: 1; border-radius: 99px; padding: 11px 16px; }
+    #send-btn { border-radius: 99px; padding: 0 20px; width: auto; }
+    .status { font-size: 0.84rem; color: #94a3b8; margin-top: 8px; }
+    .section-title { font-size: 0.92rem; margin: 16px 0 8px; color: #c4b5fd; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <button id="back-btn" class="btn-secondary hidden">←</button>
+    <h1 id="header-title">StoryChat AI</h1>
+    <button id="admin-panel-btn" class="btn-secondary hidden">Admin</button>
+    <button id="logout-btn" class="btn-secondary hidden">Logout</button>
+  </header>
+
+  <div class="container">
+    <!-- View 1: User Auth (Password + OTP + Forgot Password) -->
+    <div id="auth-view" class="card welcome-box">
+      <h2>StoryChat AI</h2>
+      <p class="sub" id="auth-subtitle">Sign in to save and continue your stories anytime.</p>
+
+      <div class="auth-tabs" id="channel-tabs">
+        <button id="mode-email-btn" class="active" type="button">Email</button>
+        <button id="mode-phone-btn" type="button">Mobile</button>
+      </div>
+
+      <!-- Step A: Login with Password -->
+      <form id="pw-login-form">
+        <label id="pw-target-label">Email Address</label>
+        <input id="pw-target" type="email" required placeholder="you@example.com" />
+        <label>Password</label>
+        <input id="pw-password" type="password" required placeholder="Enter your password" />
+        <button type="submit" id="pw-login-btn" class="btn-primary full-btn">Sign In</button>
+        <div class="auth-links">
+          <button type="button" id="goto-otp-btn" class="link-btn">Sign up / Login with OTP</button>
+          <button type="button" id="goto-forgot-btn" class="link-btn">Forgot password?</button>
+        </div>
+      </form>
+
+      <!-- Step B: Send OTP -->
+      <form id="otp-send-form" class="hidden">
+        <label id="otp-target-label">Email Address</label>
+        <input id="otp-target" type="email" required placeholder="you@example.com" />
+        <button type="submit" id="send-otp-btn" class="btn-primary full-btn">Send OTP</button>
+        <div class="auth-links">
+          <button type="button" id="back-to-pw-btn" class="link-btn">← Back to Password Login</button>
+        </div>
+      </form>
+
+      <!-- Step C: Verify OTP (supports 6 or 8 digits) -->
+      <form id="otp-verify-form" class="hidden">
+        <label>Enter OTP Code</label>
+        <input id="auth-otp" type="text" inputmode="numeric" maxlength="8" placeholder="123456" required />
+        <button type="submit" id="verify-otp-btn" class="btn-success full-btn">Verify OTP</button>
+        <button type="button" id="change-target-btn" class="btn-secondary full-btn">Change Email / Number</button>
+      </form>
+
+      <!-- Step D: Create / Reset Password -->
+      <form id="set-pw-form" class="hidden">
+        <label id="new-pw-label">Create Your Password</label>
+        <input id="new-pw-input" type="password" required minlength="6" placeholder="Min 6 characters" />
+        <button type="submit" id="save-pw-btn" class="btn-success full-btn">Save Password & Enter</button>
+        <button type="button" id="skip-pw-btn" class="btn-secondary full-btn">Skip for now</button>
+      </form>
+
+      <p id="auth-status" class="status"></p>
+    </div>
+
+    <!-- View 2: Hidden Admin Login (2-Step: Email/Password + Mandatory OTP + Alerts) -->
+    <div id="dev-login-view" class="card welcome-box hidden">
+      <h2>Admin Sign In</h2>
+      <p class="sub" id="dev-subtitle">Step 1: Verify your admin email and password.</p>
+
+      <form id="dev-login-form">
+        <label>Admin Email</label>
+        <input id="dev-email" type="email" required placeholder="admin@example.com" />
+        <label>Password</label>
+        <input id="dev-pass" type="password" required placeholder="••••••••" />
+        <label>Send OTP to (Email or Mobile)</label>
+        <select id="dev-otp-channel">
+          <option value="email">Admin Email OTP</option>
+          <option value="phone">Admin Mobile SMS OTP</option>
+        </select>
+        <div id="dev-phone-wrap" class="hidden">
+          <label>Admin Mobile Number</label>
+          <input id="dev-phone" type="tel" placeholder="+919876543210" />
+        </div>
+        <button type="submit" id="dev-pw-btn" class="btn-primary full-btn">Verify & Send OTP</button>
+        <button type="button" id="cancel-dev-btn" class="btn-secondary full-btn">Exit</button>
+      </form>
+
+      <form id="dev-otp-form" class="hidden">
+        <label>Enter Admin OTP Code</label>
+        <input id="dev-otp-input" type="text" inputmode="numeric" maxlength="8" placeholder="123456" required />
+        <button type="submit" id="dev-verify-otp-btn" class="btn-success full-btn">Verify OTP & Enter Dashboard</button>
+        <button type="button" id="dev-cancel-otp-btn" class="btn-danger full-btn">Cancel</button>
+      </form>
+
+      <p id="dev-login-status" class="status"></p>
+    </div>
+
+    <!-- View 3: Hidden Admin Dashboard -->
+    <div id="admin-view" class="hidden">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="val" id="stat-stories">-</div><div class="lbl">Total Stories</div></div>
+        <div class="stat-card"><div class="val" id="stat-live">-</div><div class="lbl">Live Stories</div></div>
+        <div class="stat-card"><div class="val" id="stat-sessions">-</div><div class="lbl">User Sessions</div></div>
+        <div class="stat-card"><div class="val" id="stat-messages">-</div><div class="lbl">Total Messages</div></div>
+        <div class="stat-card"><div class="val" id="stat-admins">-</div><div class="lbl">Admins</div></div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="stories">Stories</button>
+        <button class="tab-btn" data-tab="activity">User Activity</button>
+        <button class="tab-btn" data-tab="admins">Admins</button>
+      </div>
+
+      <div id="tab-stories">
+        <div class="card">
+          <h2 id="story-form-title">Add New Story</h2>
+          <form id="add-story-form">
+            <input type="hidden" id="edit-story-id" value="" />
+            <label>Title</label>
+            <input id="st-title" type="text" required placeholder="e.g., Late Night Local Train" />
+            <label>Genre</label>
+            <input id="st-genre" type="text" required placeholder="e.g., Friends / Drama" />
+            <label>Situation / Premise</label>
+            <textarea id="st-premise" required placeholder="1-2 lines describing the setup..."></textarea>
+            <label>Opening Message</label>
+            <textarea id="st-opening" required placeholder="Narrator: The last train whistles and slowly starts moving..."></textarea>
+            <label>AI Style / Tone Rules</label>
+            <textarea id="st-prompt" required placeholder="Keep it fast-paced and realistic. Invent characters naturally."></textarea>
+            <div class="row-btns">
+              <button type="submit" id="story-submit-btn" class="btn-primary">Publish Story Live</button>
+              <button type="button" id="cancel-edit-btn" class="btn-secondary hidden">Cancel Edit</button>
+            </div>
+            <p id="add-story-status" class="status"></p>
+          </form>
+        </div>
+        <div class="section-title">Manage Existing Stories</div>
+        <div id="admin-stories-list"><p class="status">Loading stories...</p></div>
+      </div>
+
+      <div id="tab-activity" class="hidden">
+        <div class="section-title" style="margin-top:0;">Popular Stories Leaderboard</div>
+        <div id="leaderboard-list"><p class="status">Loading leaderboard...</p></div>
+        <div class="section-title">Recent User Sessions</div>
+        <div id="sessions-list"><p class="status">Loading sessions...</p></div>
+        <div id="transcript-card" class="card hidden">
+          <div class="story-top">
+            <h2 id="transcript-title">Session Transcript</h2>
+            <button id="close-transcript-btn" class="btn-secondary">Close</button>
+          </div>
+          <div id="transcript-summary" class="summary-box hidden"></div>
+          <div id="transcript-box" class="transcript-box"></div>
+        </div>
+      </div>
+
+      <div id="tab-admins" class="hidden">
+        <div class="card">
+          <h2>Add New Admin</h2>
+          <form id="add-admin-form">
+            <label>Name</label>
+            <input id="adm-name" type="text" required placeholder="e.g., Rahul" />
+            <label>Email</label>
+            <input id="adm-email" type="email" required placeholder="rahul@example.com" />
+            <label>Temporary Password</label>
+            <input id="adm-pass" type="password" required minlength="6" placeholder="Min 6 characters" />
+            <div class="row-btns">
+              <button type="submit" class="btn-primary">Add Admin</button>
+            </div>
+            <p id="add-admin-status" class="status"></p>
+          </form>
+        </div>
+        <div class="section-title">Active Admins</div>
+        <div id="admin-users-list"><p class="status">Loading admins...</p></div>
+      </div>
+    </div>
+
+    <!-- View 4: User Home (Explore Stories + My History) -->
+    <div id="stories-view" class="hidden">
+      <div class="tabs">
+        <button class="tab-btn active" id="user-tab-stories-btn" type="button">Explore Stories</button>
+        <button class="tab-btn" id="user-tab-history-btn" type="button">My History</button>
+      </div>
+      <div id="user-tab-stories">
+        <div id="genre-chips" class="chips"></div>
+        <div id="stories-list"><p class="status">Loading stories...</p></div>
+      </div>
+      <div id="user-tab-history" class="hidden">
+        <div id="history-list"><p class="status">Loading your saved chats...</p></div>
+      </div>
+    </div>
+
+    <!-- View 5: Live Group Chat -->
+    <div id="chat-view" class="hidden" style="display:flex; flex-direction:column; flex:1;">
+      <div id="chat-box"></div>
+      <form id="chat-form">
+        <input id="chat-input" type="text" placeholder="Type what you say or do..." required autocomplete="off" />
+        <button id="send-btn" type="submit" class="btn-primary">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Register Service Worker for PWA installability & PWABuilder
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
+
+    const SUPABASE_URL = "https://ggqvmgvhnrpyvbisqbdt.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_w8OufHzJn30bcKXyT79ZbQ_ejQJXxOJ";
+
+    // Uses sessionStorage so closing the browser tab clears the login session
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        storage: window.sessionStorage,
+      }
+    });
+
+    let currentSessionId = null;
+    let isAdmin = false;
+    let authChannel = "email"; // "email" | "phone"
+    let otpPurpose = "signup"; // "signup" | "reset"
+    let otpTarget = "";
+    let allPublicStories = [];
+    let activeGenre = "All";
+
+    let pendingAdminEmail = "";
+    let pendingAdminChannel = "email";
+    let pendingAdminTarget = "";
+
+    const COLORS = ["#ec4899", "#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#06b6d4", "#8b5cf6"];
+    const charColors = {};
+    let colorIdx = 0;
+
+    function getCharColor(name) {
+      const key = name.trim().toLowerCase();
+      if (!charColors[key]) {
+        charColors[key] = COLORS[colorIdx % COLORS.length];
+        colorIdx++;
+      }
+      return charColors[key];
+    }
+
+    function esc(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function formatText(text) {
+      return esc(text).replace(/\*(.*?)\*/g, "<em>$1</em>");
+    }
+
+    function timeAgo(iso) {
+      if (!iso) return "recently";
+      const sec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+      if (sec < 60) return `${sec}s ago`;
+      if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+      if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+      return `${Math.floor(sec / 86400)}d ago`;
+    }
+
+    const authView = document.getElementById("auth-view");
+    const devLoginView = document.getElementById("dev-login-view");
+    const adminView = document.getElementById("admin-view");
+    const storiesView = document.getElementById("stories-view");
+    const chatView = document.getElementById("chat-view");
+    const backBtn = document.getElementById("back-btn");
+    const adminPanelBtn = document.getElementById("admin-panel-btn");
+    const logoutBtn = document.getElementById("logout-btn");
+    const headerTitle = document.getElementById("header-title");
+    const chatBox = document.getElementById("chat-box");
+    const chatInput = document.getElementById("chat-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    const channelTabs = document.getElementById("channel-tabs");
+    const pwLoginForm = document.getElementById("pw-login-form");
+    const otpSendForm = document.getElementById("otp-send-form");
+    const otpVerifyForm = document.getElementById("otp-verify-form");
+    const setPwForm = document.getElementById("set-pw-form");
+    const authStatus = document.getElementById("auth-status");
+    const authSubtitle = document.getElementById("auth-subtitle");
+
+    function showView(view, title = "StoryChat AI") {
+      [authView, devLoginView, adminView, storiesView, chatView].forEach((v) => v.classList.add("hidden"));
+      backBtn.classList.add("hidden");
+      headerTitle.textContent = title;
+      view.classList.remove("hidden");
+
+      const otpDone = sessionStorage.getItem("admin_otp_verified") === "true";
+      if (view === chatView || view === adminView) backBtn.classList.remove("hidden");
+      adminPanelBtn.classList.toggle("hidden", !isAdmin || !otpDone || view === adminView || view === devLoginView || view === authView);
+      logoutBtn.classList.toggle("hidden", view === authView || view === devLoginView);
+    }
+
+    function showAuthStep(step) {
+      [pwLoginForm, otpSendForm, otpVerifyForm, setPwForm].forEach((f) => f.classList.add("hidden"));
+      channelTabs.classList.toggle("hidden", step === "verify" || step === "setpw");
+      authStatus.textContent = "";
+      if (step === "pw") {
+        pwLoginForm.classList.remove("hidden");
+        authSubtitle.textContent = "Sign in to save and continue your stories anytime.";
+      } else if (step === "otp") {
+        otpSendForm.classList.remove("hidden");
+        authSubtitle.textContent = otpPurpose === "reset"
+          ? "Enter your email or mobile to receive a reset OTP."
+          : "Enter your email or mobile to receive a login OTP.";
+      } else if (step === "verify") {
+        otpVerifyForm.classList.remove("hidden");
+        authSubtitle.textContent = `Verify the OTP sent to ${otpTarget}`;
+      } else if (step === "setpw") {
+        setPwForm.classList.remove("hidden");
+        document.getElementById("new-pw-label").textContent = otpPurpose === "reset" ? "Set New Password" : "Create Your Password";
+        authSubtitle.textContent = otpPurpose === "reset"
+          ? "Choose a new password for your account."
+          : "Create a password so you can sign in easily next time.";
+      }
+    }
+
+    function updateChannelUI() {
+      const isEmail = authChannel === "email";
+      document.getElementById("mode-email-btn").classList.toggle("active", isEmail);
+      document.getElementById("mode-phone-btn").classList.toggle("active", !isEmail);
+      document.getElementById("pw-target-label").textContent = isEmail ? "Email Address" : "Mobile Number (with country code)";
+      document.getElementById("pw-target").type = isEmail ? "email" : "tel";
+      document.getElementById("pw-target").placeholder = isEmail ? "you@example.com" : "+919876543210";
+      document.getElementById("otp-target-label").textContent = isEmail ? "Email Address" : "Mobile Number (with country code)";
+      document.getElementById("otp-target").type = isEmail ? "email" : "tel";
+      document.getElementById("otp-target").placeholder = isEmail ? "you@example.com" : "+919876543210";
+    }
+
+    document.getElementById("mode-email-btn").onclick = () => { authChannel = "email"; updateChannelUI(); };
+    document.getElementById("mode-phone-btn").onclick = () => { authChannel = "phone"; updateChannelUI(); };
+    document.getElementById("goto-otp-btn").onclick = () => { otpPurpose = "signup"; showAuthStep("otp"); };
+    document.getElementById("goto-forgot-btn").onclick = () => { otpPurpose = "reset"; showAuthStep("otp"); };
+    document.getElementById("back-to-pw-btn").onclick = () => showAuthStep("pw");
+    document.getElementById("change-target-btn").onclick = () => showAuthStep("otp");
+
+    // User: Password Login
+    pwLoginForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const target = document.getElementById("pw-target").value.trim();
+      const password = document.getElementById("pw-password").value;
+      authStatus.textContent = "Signing in...";
+      const payload = authChannel === "email" ? { email: target, password } : { phone: target, password };
+      const { data, error } = await sb.auth.signInWithPassword(payload);
+      if (error) { authStatus.textContent = "Error: " + error.message; return; }
+      await checkAdminRole(data.user);
+      authStatus.textContent = "";
+      loadUserHome();
+    };
+
+    // User: Send OTP
+    otpSendForm.onsubmit = async (e) => {
+      e.preventDefault();
+      otpTarget = document.getElementById("otp-target").value.trim();
+      authStatus.textContent = "Sending OTP...";
+      const payload = authChannel === "email" ? { email: otpTarget } : { phone: otpTarget };
+      const { error } = await sb.auth.signInWithOtp(payload);
+      if (error) { authStatus.textContent = "Error: " + error.message; return; }
+      showAuthStep("verify");
+      authStatus.textContent = `OTP sent to ${otpTarget}.`;
+    };
+
+    // User: Verify OTP
+    otpVerifyForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const token = document.getElementById("auth-otp").value.trim();
+      authStatus.textContent = "Verifying OTP...";
+      const payload = authChannel === "email"
+        ? { email: otpTarget, token, type: "email" }
+        : { phone: otpTarget, token, type: "sms" };
+      const { data, error } = await sb.auth.verifyOtp(payload);
+      if (error) { authStatus.textContent = "Invalid OTP: " + error.message; return; }
+      await checkAdminRole(data.user);
+      showAuthStep("setpw");
+    };
+
+    // User: Save / Reset Password
+    setPwForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const newPassword = document.getElementById("new-pw-input").value;
+      authStatus.textContent = "Saving password...";
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) { authStatus.textContent = "Error: " + error.message; return; }
+      authStatus.textContent = "";
+      loadUserHome();
+    };
+    document.getElementById("skip-pw-btn").onclick = () => loadUserHome();
+
+    // Admin Security Alert Helper
+    async function sendSecurityAlert(email, event_type, details) {
+      await sb.functions.invoke("admin-auth-alert", {
+        body: { email, event_type, details },
+      }).catch(() => {});
+    }
+
+    // Admin 2-Step Login (Password -> Mandatory OTP + Alerts)
+    const devOtpChannel = document.getElementById("dev-otp-channel");
+    const devPhoneWrap = document.getElementById("dev-phone-wrap");
+    const devLoginForm = document.getElementById("dev-login-form");
+    const devOtpForm = document.getElementById("dev-otp-form");
+    const devStatus = document.getElementById("dev-login-status");
+    const devSubtitle = document.getElementById("dev-subtitle");
+
+    devOtpChannel.onchange = () => {
+      devPhoneWrap.classList.toggle("hidden", devOtpChannel.value !== "phone");
+    };
+
+    function resetAdminLoginUI() {
+      devLoginForm.classList.remove("hidden");
+      devOtpForm.classList.add("hidden");
+      devSubtitle.textContent = "Step 1: Verify your admin email and password.";
+      devStatus.textContent = "";
+    }
+
+    devLoginForm.onsubmit = async (e) => {
+      e.preventDefault();
+      pendingAdminEmail = document.getElementById("dev-email").value.trim();
+      const password = document.getElementById("dev-pass").value;
+      pendingAdminChannel = devOtpChannel.value;
+      pendingAdminTarget = pendingAdminChannel === "phone"
+        ? document.getElementById("dev-phone").value.trim()
+        : pendingAdminEmail;
+
+      devStatus.textContent = "Verifying credentials...";
+      document.getElementById("dev-pw-btn").disabled = true;
+
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: pendingAdminEmail,
+        password,
+      });
+
+      if (error) {
+        document.getElementById("dev-pw-btn").disabled = false;
+        devStatus.textContent = "Invalid credentials. Security alert sent.";
+        await sendSecurityAlert(pendingAdminEmail, "WRONG_PASSWORD", "Failed admin password login.");
+        return;
+      }
+
+      const ok = await checkAdminRole(data.user);
+      if (!ok) {
+        await sb.auth.signOut();
+        document.getElementById("dev-pw-btn").disabled = false;
+        devStatus.textContent = "Access denied. Security alert sent.";
+        await sendSecurityAlert(pendingAdminEmail, "NON_ADMIN_ATTEMPT", "Non-admin account tried opening #admin.");
+        return;
+      }
+
+      const otpPayload = pendingAdminChannel === "phone"
+        ? { phone: pendingAdminTarget }
+        : { email: pendingAdminTarget };
+
+      const { error: otpErr } = await sb.auth.signInWithOtp(otpPayload);
+      document.getElementById("dev-pw-btn").disabled = false;
+
+      if (otpErr) {
+        devStatus.textContent = "OTP Error: " + otpErr.message;
+        return;
+      }
+
+      devLoginForm.classList.add("hidden");
+      devOtpForm.classList.remove("hidden");
+      devSubtitle.textContent = `Step 2: Enter the OTP sent to ${pendingAdminTarget}.`;
+      devStatus.textContent = "OTP sent! Complete verification to unlock Admin Dashboard.";
+    };
+
+    devOtpForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const token = document.getElementById("dev-otp-input").value.trim();
+      devStatus.textContent = "Verifying OTP...";
+      document.getElementById("dev-verify-otp-btn").disabled = true;
+
+      const verifyPayload = pendingAdminChannel === "phone"
+        ? { phone: pendingAdminTarget, token, type: "sms" }
+        : { email: pendingAdminTarget, token, type: "email" };
+
+      const { error } = await sb.auth.verifyOtp(verifyPayload);
+      document.getElementById("dev-verify-otp-btn").disabled = false;
+
+      if (error) {
+        devStatus.textContent = "Wrong OTP! Security alert sent to admin.";
+        await sendSecurityAlert(pendingAdminEmail, "WRONG_OTP", `Wrong OTP entered via ${pendingAdminChannel}.`);
+        return;
+      }
+
+      sessionStorage.setItem("admin_otp_verified", "true");
+      await sendSecurityAlert(pendingAdminEmail, "LOGIN_SUCCESS", "Admin passed password + OTP.");
+      resetAdminLoginUI();
+      loadAdminPanel();
+    };
+
+    document.getElementById("dev-cancel-otp-btn").onclick = async () => {
+      await sb.auth.signOut();
+      sessionStorage.removeItem("admin_otp_verified");
+      resetAdminLoginUI();
+    };
+
+    document.getElementById("cancel-dev-btn").onclick = () => {
+      window.location.hash = "";
+      routeApp();
+    };
+
+    function addUserBubble(text) {
+      const row = document.createElement("div");
+      row.className = "msg-row user";
+      const bubble = document.createElement("div");
+      bubble.className = "msg user";
+      bubble.innerHTML = formatText(text);
+      row.appendChild(bubble);
+      chatBox.appendChild(row);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function addSceneMessage(rawText) {
+      const lines = String(rawText || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      lines.forEach((line) => {
+        const match = line.match(/^([A-Za-z0-9\s]{1,22}):\s*(.+)$/);
+        if (match) {
+          const name = match[1].trim();
+          const text = match[2].trim();
+          if (name.toLowerCase() === "narrator" || name.toLowerCase() === "scene") {
+            const div = document.createElement("div");
+            div.className = "narrator";
+            div.innerHTML = formatText(text);
+            chatBox.appendChild(div);
+          } else {
+            const color = getCharColor(name);
+            const row = document.createElement("div");
+            row.className = "msg-row assistant";
+            const av = document.createElement("div");
+            av.className = "avatar";
+            av.style.background = color;
+            av.textContent = name.slice(0, 2);
+            row.appendChild(av);
+
+            const wrap = document.createElement("div");
+            const nameEl = document.createElement("div");
+            nameEl.className = "msg-name";
+            nameEl.style.color = color;
+            nameEl.textContent = name;
+            wrap.appendChild(nameEl);
+
+            const bubble = document.createElement("div");
+            bubble.className = "msg assistant";
+            bubble.innerHTML = formatText(text);
+            wrap.appendChild(bubble);
+            row.appendChild(wrap);
+            chatBox.appendChild(row);
+          }
+        } else {
+          const div = document.createElement("div");
+          div.className = "narrator";
+          div.innerHTML = formatText(line);
+          chatBox.appendChild(div);
+        }
+      });
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function checkAdminRole(user) {
+      if (!user || user.is_anonymous) {
+        isAdmin = false;
+        return false;
+      }
+      const { data } = await sb.from("profiles").select("role").eq("id", user.id).single();
+      isAdmin = data?.role === "admin";
+      return isAdmin;
+    }
+
+    // App Routing
+    async function routeApp() {
+      const isAdminRoute = window.location.hash === "#admin";
+      const otpDone = sessionStorage.getItem("admin_otp_verified") === "true";
+      const { data } = await sb.auth.getSession();
+
+      if (data.session) {
+        const ok = await checkAdminRole(data.session.user);
+        if (isAdminRoute) {
+          if (ok && otpDone) {
+            loadAdminPanel();
+          } else {
+            resetAdminLoginUI();
+            showView(devLoginView, "Admin Sign In");
+          }
+          return;
+        }
+        loadUserHome();
+        return;
+      }
+
+      if (isAdminRoute) {
+        resetAdminLoginUI();
+        showView(devLoginView, "Admin Sign In");
+      } else {
+        showAuthStep("pw");
+        showView(authView);
+      }
+    }
+
+    routeApp();
+    window.addEventListener("hashchange", routeApp);
+
+    adminPanelBtn.onclick = () => loadAdminPanel();
+    logoutBtn.onclick = async () => {
+      await sb.auth.signOut();
+      isAdmin = false;
+      sessionStorage.removeItem("admin_otp_verified");
+      currentSessionId = null;
+      window.location.hash = "";
+      showAuthStep("pw");
+      showView(authView);
+    };
+
+    // User Home Tabs
+    const userTabStoriesBtn = document.getElementById("user-tab-stories-btn");
+    const userTabHistoryBtn = document.getElementById("user-tab-history-btn");
+    const userTabStories = document.getElementById("user-tab-stories");
+    const userTabHistory = document.getElementById("user-tab-history");
+
+    userTabStoriesBtn.onclick = () => {
+      userTabStoriesBtn.classList.add("active");
+      userTabHistoryBtn.classList.remove("active");
+      userTabStories.classList.remove("hidden");
+      userTabHistory.classList.add("hidden");
+      loadStories();
+    };
+    userTabHistoryBtn.onclick = () => {
+      userTabHistoryBtn.classList.add("active");
+      userTabStoriesBtn.classList.remove("active");
+      userTabHistory.classList.remove("hidden");
+      userTabStories.classList.add("hidden");
+      loadUserHistory();
+    };
+
+    async function loadUserHome() {
+      showView(storiesView, "StoryChat AI");
+      await loadStories();
+      await loadUserHistory();
+    }
+
+    async function loadUserHistory() {
+      const box = document.getElementById("history-list");
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) { box.innerHTML = `<p class="status">Please sign in.</p>`; return; }
+
+      const { data: sessions, error } = await sb
+        .from("chat_sessions")
+        .select("id, story_id, message_count, updated_at, stories(id, title, genre, premise, opening_message)")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false });
+
+      if (error) { box.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
+      if (!sessions?.length) {
+        box.innerHTML = `<p class="status">No saved chats yet. Start any story from Explore Stories!</p>`;
+        return;
+      }
+
+      box.innerHTML = "";
+      sessions.forEach((s) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top">
+            <h2>${esc(s.stories?.title || "Story")}</h2>
+            <span class="badge">${esc(s.stories?.genre || "")}</span>
+          </div>
+          <div class="meta-line">${s.message_count || 0} turns · Last active ${timeAgo(s.updated_at)}</div>
+          <div class="row-btns"><button class="btn-primary">Continue Chat</button></div>
+        `;
+        card.querySelector("button").onclick = () => resumeStory(s);
+        box.appendChild(card);
+      });
+    }
+
+    async function resumeStory(session) {
+      currentSessionId = session.id;
+      chatBox.innerHTML = "";
+      showView(chatView, session.stories?.title || "Story");
+      if (session.stories?.opening_message) addSceneMessage(session.stories.opening_message);
+
+      const { data: msgs, error } = await sb
+        .from("messages")
+        .select("role, content")
+        .eq("session_id", session.id)
+        .order("created_at", { ascending: true });
+
+      if (error) { addSceneMessage("Narrator: Could not load history: " + error.message); return; }
+      (msgs || []).forEach((m) => m.role === "user" ? addUserBubble(m.content) : addSceneMessage(m.content));
+    }
+
+    // Admin Tabs
+    document.querySelectorAll("#admin-view .tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#admin-view .tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-stories").classList.toggle("hidden", tab !== "stories");
+        document.getElementById("tab-activity").classList.toggle("hidden", tab !== "activity");
+        document.getElementById("tab-admins").classList.toggle("hidden", tab !== "admins");
+        if (tab === "activity") loadActivityTab();
+        if (tab === "admins") loadAdminsList();
+      };
+    });
+
+    async function loadAdminPanel() {
+      showView(adminView, "Admin Dashboard");
+      const list = document.getElementById("admin-stories-list");
+      const { data: stories, error } = await sb.from("stories").select("*").order("created_at", { ascending: false });
+      if (error) { list.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
+
+      const rows = stories || [];
+      document.getElementById("stat-stories").textContent = rows.length;
+      document.getElementById("stat-live").textContent = rows.filter((s) => s.is_published).length;
+
+      const { count: sessCount } = await sb.from("chat_sessions").select("*", { count: "exact", head: true });
+      const { count: msgCount } = await sb.from("messages").select("*", { count: "exact", head: true });
+      document.getElementById("stat-sessions").textContent = sessCount ?? "-";
+      document.getElementById("stat-messages").textContent = msgCount ?? "-";
+
+      list.innerHTML = "";
+      rows.forEach((story) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top">
+            <h2>${esc(story.title)}</h2>
+            <div style="display:flex; gap:6px;">
+              <span class="badge">${esc(story.genre)}</span>
+              <span class="badge ${story.is_published ? "live" : "paused"}">${story.is_published ? "LIVE" : "PAUSED"}</span>
+            </div>
+          </div>
+          <p>${esc(story.premise)}</p>
+          <div class="row-btns">
+            <button class="btn-primary" data-action="test">Test Chat</button>
+            <button class="btn-secondary" data-action="edit">Edit</button>
+            <button class="${story.is_published ? "btn-secondary" : "btn-success"}" data-action="toggle">${story.is_published ? "Pause" : "Publish"}</button>
+            <button class="btn-danger" data-action="delete">Delete</button>
+          </div>
+        `;
+        card.querySelector('[data-action="test"]').onclick = () => startStory(story);
+        card.querySelector('[data-action="edit"]').onclick = () => fillEditForm(story);
+        card.querySelector('[data-action="toggle"]').onclick = async () => {
+          await sb.from("stories").update({ is_published: !story.is_published }).eq("id", story.id);
+          loadAdminPanel();
+        };
+        card.querySelector('[data-action="delete"]').onclick = async () => {
+          if (!confirm(`Delete "${story.title}"?`)) return;
+          await sb.from("stories").delete().eq("id", story.id);
+          loadAdminPanel();
+        };
+        list.appendChild(card);
+      });
+
+      loadAdminsList();
+    }
+
+    function fillEditForm(story) {
+      document.getElementById("edit-story-id").value = story.id;
+      document.getElementById("st-title").value = story.title || "";
+      document.getElementById("st-genre").value = story.genre || "";
+      document.getElementById("st-premise").value = story.premise || "";
+      document.getElementById("st-opening").value = story.opening_message || "";
+      document.getElementById("st-prompt").value = story.system_prompt || "";
+      document.getElementById("story-form-title").textContent = "Edit Story: " + story.title;
+      document.getElementById("story-submit-btn").textContent = "Save Changes";
+      document.getElementById("cancel-edit-btn").classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function resetStoryForm() {
+      document.getElementById("add-story-form").reset();
+      document.getElementById("edit-story-id").value = "";
+      document.getElementById("story-form-title").textContent = "Add New Story";
+      document.getElementById("story-submit-btn").textContent = "Publish Story Live";
+      document.getElementById("cancel-edit-btn").classList.add("hidden");
+    }
+    document.getElementById("cancel-edit-btn").onclick = resetStoryForm;
+
+    document.getElementById("add-story-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const status = document.getElementById("add-story-status");
+      const editId = document.getElementById("edit-story-id").value;
+      const payload = {
+        title: document.getElementById("st-title").value.trim(),
+        genre: document.getElementById("st-genre").value.trim(),
+        premise: document.getElementById("st-premise").value.trim(),
+        opening_message: document.getElementById("st-opening").value.trim(),
+        system_prompt: document.getElementById("st-prompt").value.trim(),
+      };
+      status.textContent = editId ? "Saving changes..." : "Deploying story...";
+      const res = editId
+        ? await sb.from("stories").update(payload).eq("id", editId)
+        : await sb.from("stories").insert({ ...payload, is_published: true });
+      if (res.error) { status.textContent = "Error: " + res.error.message; return; }
+      status.textContent = editId ? "Story updated!" : "Story deployed live!";
+      resetStoryForm();
+      loadAdminPanel();
+    };
+
+    async function loadActivityTab() {
+      const lbBox = document.getElementById("leaderboard-list");
+      const sessBox = document.getElementById("sessions-list");
+      document.getElementById("transcript-card").classList.add("hidden");
+
+      const { data: sessions, error } = await sb
+        .from("chat_sessions")
+        .select("id, story_id, message_count, story_summary, updated_at, stories(title, genre)")
+        .order("updated_at", { ascending: false })
+        .limit(50);
+
+      if (error) { lbBox.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
+      const rows = sessions || [];
+      if (!rows.length) {
+        lbBox.innerHTML = `<p class="status">No user activity yet.</p>`;
+        sessBox.innerHTML = `<p class="status">No sessions yet.</p>`;
+        return;
+      }
+
+      const statsMap = {};
+      rows.forEach((s) => {
+        const title = s.stories?.title || "Unknown Story";
+        if (!statsMap[title]) statsMap[title] = { title, plays: 0, msgs: 0 };
+        statsMap[title].plays += 1;
+        statsMap[title].msgs += s.message_count || 0;
+      });
+      const ranked = Object.values(statsMap).sort((a, b) => b.plays - a.plays);
+      lbBox.innerHTML = "";
+      ranked.forEach((item, idx) => {
+        const avg = item.plays ? (item.msgs / item.plays).toFixed(1) : "0";
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top"><h2>#${idx + 1} ${esc(item.title)}</h2><span class="badge">${item.plays} plays</span></div>
+          <div class="meta-line">Total AI replies: ${item.msgs} · Avg per session: ${avg}</div>
+        `;
+        lbBox.appendChild(card);
+      });
+
+      sessBox.innerHTML = "";
+      rows.forEach((s) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top"><h2>${esc(s.stories?.title || "Unknown Story")}</h2><span class="badge">${s.message_count || 0} turns</span></div>
+          <div class="meta-line">Active ${timeAgo(s.updated_at)} · Session ID: ${s.id.slice(0, 8)}...</div>
+          <div class="row-btns">
+            <button class="btn-secondary" data-action="view">View Chat</button>
+            <button class="btn-danger" data-action="del">Delete Session</button>
+          </div>
+        `;
+        card.querySelector('[data-action="view"]').onclick = () => viewTranscript(s);
+        card.querySelector('[data-action="del"]').onclick = async () => {
+          if (!confirm("Delete this chat session and all its messages?")) return;
+          await sb.from("chat_sessions").delete().eq("id", s.id);
+          loadActivityTab();
+        };
+        sessBox.appendChild(card);
+      });
+    }
+
+    async function viewTranscript(session) {
+      const card = document.getElementById("transcript-card");
+      const box = document.getElementById("transcript-box");
+      const sumBox = document.getElementById("transcript-summary");
+      document.getElementById("transcript-title").textContent = session.stories?.title || "Session Transcript";
+      card.classList.remove("hidden");
+      box.innerHTML = `<p class="status">Loading messages...</p>`;
+
+      if (session.story_summary) {
+        sumBox.classList.remove("hidden");
+        sumBox.textContent = "AI Memory Snapshot:\n" + session.story_summary;
+      } else {
+        sumBox.classList.add("hidden");
+      }
+
+      const { data: msgs, error } = await sb
+        .from("messages")
+        .select("role, content, created_at")
+        .eq("session_id", session.id)
+        .order("created_at", { ascending: true });
+
+      if (error || !msgs?.length) {
+        box.innerHTML = `<p class="status">${error ? esc(error.message) : "No messages in this session yet."}</p>`;
+        return;
+      }
+
+      box.innerHTML = "";
+      msgs.forEach((m) => {
+        const div = document.createElement("div");
+        div.className = `t-msg ${m.role}`;
+        div.textContent = m.content;
+        box.appendChild(div);
+      });
+      card.scrollIntoView({ behavior: "smooth" });
+    }
+    document.getElementById("close-transcript-btn").onclick = () => {
+      document.getElementById("transcript-card").classList.add("hidden");
+    };
+
+    async function loadAdminsList() {
+      const box = document.getElementById("admin-users-list");
+      const { data, error } = await sb.functions.invoke("manage-admins", { body: { action: "list_admins" } });
+      if (error || data?.error) { box.innerHTML = `<p class="status">${esc(error?.message || data.error)}</p>`; return; }
+      const admins = data.admins || [];
+      document.getElementById("stat-admins").textContent = admins.length;
+      box.innerHTML = "";
+      admins.forEach((adm) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top"><h2>${esc(adm.display_name || "Admin")}</h2><span class="badge live">ADMIN</span></div>
+          <div class="row-btns"><button class="btn-danger">Remove Admin</button></div>
+        `;
+        card.querySelector("button").onclick = async () => {
+          if (!confirm(`Remove admin access for "${adm.display_name}"?`)) return;
+          const { data: res } = await sb.functions.invoke("manage-admins", { body: { action: "remove_admin", target_user_id: adm.id } });
+          if (res?.error) alert(res.error);
+          loadAdminsList();
+        };
+        box.appendChild(card);
+      });
+    }
+
+    document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const status = document.getElementById("add-admin-status");
+      status.textContent = "Creating admin...";
+      const { data, error } = await sb.functions.invoke("manage-admins", {
+        body: {
+          action: "create_admin",
+          display_name: document.getElementById("adm-name").value.trim(),
+          email: document.getElementById("adm-email").value.trim(),
+          password: document.getElementById("adm-pass").value,
+        },
+      });
+      if (error || data?.error) { status.textContent = "Error: " + (error?.message || data.error); return; }
+      status.textContent = data.message;
+      e.target.reset();
+      loadAdminsList();
+    });
+
+    async function loadStories() {
+      const list = document.getElementById("stories-list");
+      const { data: stories, error } = await sb
+        .from("stories")
+        .select("id, title, genre, premise, opening_message")
+        .eq("is_published", true);
+
+      if (error || !stories?.length) {
+        document.getElementById("genre-chips").innerHTML = "";
+        list.innerHTML = `<p class="status">${error ? esc(error.message) : "No live stories right now."}</p>`;
+        return;
+      }
+
+      allPublicStories = stories;
+      const genres = ["All", ...new Set(stories.map((s) => s.genre).filter(Boolean))];
+      const chipsEl = document.getElementById("genre-chips");
+      chipsEl.innerHTML = "";
+      genres.forEach((g) => {
+        const b = document.createElement("button");
+        b.className = `chip ${g === activeGenre ? "active" : ""}`;
+        b.textContent = g;
+        b.onclick = () => { activeGenre = g; renderPublicStories(); };
+        chipsEl.appendChild(b);
+      });
+      renderPublicStories();
+    }
+
+    function renderPublicStories() {
+      document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.textContent === activeGenre));
+      const list = document.getElementById("stories-list");
+      const filtered = activeGenre === "All" ? allPublicStories : allPublicStories.filter((s) => s.genre === activeGenre);
+      list.innerHTML = "";
+      filtered.forEach((story) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="story-top"><h2>${esc(story.title)}</h2><span class="badge">${esc(story.genre)}</span></div>
+          <p>${esc(story.premise)}</p>
+          <button class="btn-primary">Join Scene</button>
+        `;
+        card.querySelector("button").onclick = () => startStory(story);
+        list.appendChild(card);
+      });
+    }
+
+    async function startStory(story) {
+      const { data: { user } } = await sb.auth.getUser();
+      const { data: session, error } = await sb
+        .from("chat_sessions")
+        .insert({ user_id: user.id, story_id: story.id })
+        .select()
+        .single();
+
+      if (error) { alert(error.message); return; }
+      currentSessionId = session.id;
+      chatBox.innerHTML = "";
+      showView(chatView, story.title);
+      addSceneMessage(story.opening_message);
+    }
+
+    document.getElementById("chat-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text || !currentSessionId) return;
+
+      addUserBubble(text);
+      chatInput.value = "";
+      sendBtn.disabled = true;
+
+      const typing = document.createElement("div");
+      typing.className = "narrator";
+      typing.textContent = "Characters are replying...";
+      chatBox.appendChild(typing);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      const { data, error } = await sb.functions.invoke("chat-turn", {
+        body: { session_id: currentSessionId, user_message: text },
+      });
+
+      typing.remove();
+      sendBtn.disabled = false;
+
+      if (error) {
+        addSceneMessage("Narrator: Error: " + error.message);
+      } else {
+        addSceneMessage(data.reply || "Narrator: ...");
+      }
+    };
+
+    backBtn.onclick = () => loadUserHome();
+  </script>
+</body>
+</html>

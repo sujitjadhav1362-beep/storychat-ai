@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.netlify.fascinating_sunshine_4ae69d.twa",
+        "sha256_cert_fingerprints": ["CC:07:D5:EC:9C:E7:28:40:B9:BB:00:C6:E1:12:BF:F4:0F:38:5A:5B:90:2E:4E:62:C5:D5:B9:CC:B8:96:36:39"]
+      }
+    }]
