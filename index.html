@@ -298,8 +298,10 @@
             <input id="st-title" type="text" required placeholder="e.g., Late Night Local Train" />
             <label>Genre</label>
             <input id="st-genre" type="text" required placeholder="e.g., Friends / Drama" />
-            <label>Cover Image URL (optional — e.g. ./cover1.jpg)</label>
-            <input id="st-cover" type="text" placeholder="./cover1.jpg or https://..." />
+            <label>Cover Image (Upload from Phone / PC or paste URL)</label>
+            <input id="st-cover-file" type="file" accept="image/*" />
+            <input id="st-cover" type="text" placeholder="Or paste ./cover1.jpg or https://..." style="margin-top:6px;" />
+            <img id="st-cover-preview" src="" alt="Preview" style="display:none; width:100px; height:150px; object-fit:cover; border-radius:8px; margin-top:8px; border:1px solid #2a3042;" />
             <label>Situation / Premise</label>
             <textarea id="st-premise" required placeholder="1-2 lines describing the setup..."></textarea>
             <label>Opening Message</label>
@@ -967,6 +969,28 @@
       addSceneMessage(data.reply);
     };
 
+    // Cover Image Live Preview (File or URL)
+    const coverFileInput = document.getElementById("st-cover-file");
+    const coverUrlInput = document.getElementById("st-cover");
+    const coverPreview = document.getElementById("st-cover-preview");
+
+    coverFileInput.onchange = () => {
+      const file = coverFileInput.files[0];
+      if (!file) return;
+      coverPreview.src = URL.createObjectURL(file);
+      coverPreview.style.display = "block";
+    };
+
+    coverUrlInput.oninput = () => {
+      const url = coverUrlInput.value.trim();
+      if (url) {
+        coverPreview.src = url;
+        coverPreview.style.display = "block";
+      } else {
+        coverPreview.style.display = "none";
+      }
+    };
+
     // Admin Tabs & Panel
     document.querySelectorAll("#admin-view .tab-btn").forEach((btn) => {
       btn.onclick = () => {
@@ -1024,6 +1048,13 @@
           document.getElementById("st-title").value = s.title || "";
           document.getElementById("st-genre").value = s.genre || "";
           document.getElementById("st-cover").value = s.cover_url || "";
+          document.getElementById("st-cover-file").value = "";
+          if (s.cover_url) {
+            coverPreview.src = s.cover_url;
+            coverPreview.style.display = "block";
+          } else {
+            coverPreview.style.display = "none";
+          }
           document.getElementById("st-premise").value = s.premise || "";
           document.getElementById("st-opening").value = s.opening_message || "";
           document.getElementById("st-prompt").value = s.system_prompt || "";
@@ -1047,6 +1078,8 @@
     document.getElementById("cancel-edit-btn").onclick = () => {
       document.getElementById("add-story-form").reset();
       document.getElementById("edit-story-id").value = "";
+      coverPreview.style.display = "none";
+      coverPreview.src = "";
       document.getElementById("story-form-title").textContent = "Add New Story";
       document.getElementById("story-submit-btn").textContent = "Publish Story Live";
       document.getElementById("cancel-edit-btn").classList.add("hidden");
@@ -1056,10 +1089,31 @@
       e.preventDefault();
       const id = document.getElementById("edit-story-id").value;
       const status = document.getElementById("add-story-status");
+      const submitBtn = document.getElementById("story-submit-btn");
+
+      submitBtn.disabled = true;
+
+      let coverUrl = document.getElementById("st-cover").value.trim() || null;
+      const coverFile = document.getElementById("st-cover-file").files[0];
+
+      if (coverFile) {
+        status.textContent = "Uploading cover image...";
+        const ext = coverFile.name.split(".").pop();
+        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const { error: uploadErr } = await sb.storage.from("covers").upload(fileName, coverFile, { upsert: true });
+        if (uploadErr) {
+          status.textContent = "Cover upload failed: " + uploadErr.message;
+          submitBtn.disabled = false;
+          return;
+        }
+        const { data: pubData } = sb.storage.from("covers").getPublicUrl(fileName);
+        coverUrl = pubData.publicUrl;
+      }
+
       const payload = {
         title: document.getElementById("st-title").value.trim(),
         genre: document.getElementById("st-genre").value.trim(),
-        cover_url: document.getElementById("st-cover").value.trim() || null,
+        cover_url: coverUrl,
         premise: document.getElementById("st-premise").value.trim(),
         opening_message: document.getElementById("st-opening").value.trim(),
         system_prompt: document.getElementById("st-prompt").value.trim(),
@@ -1070,6 +1124,7 @@
         ? await sb.from("stories").update(payload).eq("id", id)
         : await sb.from("stories").insert(payload);
 
+      submitBtn.disabled = false;
       if (res.error) { status.textContent = "Error: " + res.error.message; return; }
       status.textContent = id ? "Story updated!" : "Story published live!";
       document.getElementById("cancel-edit-btn").click();
