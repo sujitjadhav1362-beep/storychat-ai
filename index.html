@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StoryChat AI</title>
-  <link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#7c3aed" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -35,6 +35,82 @@
     .badge.live { background: #064e3b; color: #6ee7b7; }
     .badge.paused { background: #450a0a; color: #fca5a5; }
     .card p { font-size: 0.87rem; color: #94a3b8; line-height: 1.45; margin-bottom: 10px; }
+
+    /* Story Cover Grid (Wattpad / Pocket FM style) */
+    .story-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      padding: 4px 0 16px;
+    }
+    .story-card {
+      background: #131620;
+      border: 1px solid #232836;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .story-card:active { transform: scale(0.97); }
+    .story-card:hover { border-color: #7c3aed; }
+    .cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      background: linear-gradient(135deg, #2e1065, #131620);
+      overflow: hidden;
+    }
+    .story-cover {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .cover-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(11, 13, 18, 0.82);
+      backdrop-filter: blur(4px);
+      color: #c4b5fd;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 99px;
+      border: 1px solid rgba(167, 139, 250, 0.35);
+    }
+    .story-card-body {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .story-card-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+    .story-card-desc {
+      font-size: 0.76rem;
+      color: #94a3b8;
+      line-height: 1.35;
+      margin-bottom: 10px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      flex: 1;
+    }
+    .story-card-btn {
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
 
     label { display: block; font-size: 0.76rem; color: #cbd5e1; margin: 10px 0 4px; font-weight: 600; }
     input, textarea, select {
@@ -222,6 +298,8 @@
             <input id="st-title" type="text" required placeholder="e.g., Late Night Local Train" />
             <label>Genre</label>
             <input id="st-genre" type="text" required placeholder="e.g., Friends / Drama" />
+            <label>Cover Image URL (optional — e.g. ./cover1.jpg)</label>
+            <input id="st-cover" type="text" placeholder="./cover1.jpg or https://..." />
             <label>Situation / Premise</label>
             <textarea id="st-premise" required placeholder="1-2 lines describing the setup..."></textarea>
             <label>Opening Message</label>
@@ -283,7 +361,7 @@
       </div>
       <div id="user-tab-stories">
         <div id="genre-chips" class="chips"></div>
-        <div id="stories-list"><p class="status">Loading stories...</p></div>
+        <div id="stories-list" class="story-grid"><p class="status">Loading stories...</p></div>
       </div>
       <div id="user-tab-history" class="hidden">
         <div id="history-list"><p class="status">Loading your saved chats...</p></div>
@@ -304,12 +382,15 @@
     // Register Service Worker for PWA installability & PWABuilder
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(() => {});
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
     }
 
     const SUPABASE_URL = "https://ggqvmgvhnrpyvbisqbdt.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_w8OufHzJn30bcKXyT79ZbQ_ejQJXxOJ";
+
+    // Default fallback cover if a story doesn't have its own cover_url yet
+    const DEFAULT_COVER = "./icon-512.png";
 
     // Uses sessionStorage so closing the browser tab clears the login session
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -635,15 +716,14 @@
             row.appendChild(av);
 
             const wrap = document.createElement("div");
-            const nameEl = document.createElement("div");
-            nameEl.className = "msg-name";
-            nameEl.style.color = color;
-            nameEl.textContent = name;
-            wrap.appendChild(nameEl);
-
+            const nm = document.createElement("div");
+            nm.className = "msg-name";
+            nm.style.color = color;
+            nm.textContent = name;
             const bubble = document.createElement("div");
             bubble.className = "msg assistant";
             bubble.innerHTML = formatText(text);
+            wrap.appendChild(nm);
             wrap.appendChild(bubble);
             row.appendChild(wrap);
             chatBox.appendChild(row);
@@ -659,57 +739,21 @@
     }
 
     async function checkAdminRole(user) {
-      if (!user || user.is_anonymous) {
-        isAdmin = false;
-        return false;
-      }
-      const { data } = await sb.from("profiles").select("role").eq("id", user.id).single();
-      isAdmin = data?.role === "admin";
+      if (!user) { isAdmin = false; return false; }
+      const { data } = await sb.from("admins").select("email").eq("email", user.email).maybeSingle();
+      isAdmin = !!data;
       return isAdmin;
     }
 
-    // App Routing
-    async function routeApp() {
-      const isAdminRoute = window.location.hash === "#admin";
-      const otpDone = sessionStorage.getItem("admin_otp_verified") === "true";
-      const { data } = await sb.auth.getSession();
-
-      if (data.session) {
-        const ok = await checkAdminRole(data.session.user);
-        if (isAdminRoute) {
-          if (ok && otpDone) {
-            loadAdminPanel();
-          } else {
-            resetAdminLoginUI();
-            showView(devLoginView, "Admin Sign In");
-          }
-          return;
-        }
-        loadUserHome();
-        return;
-      }
-
-      if (isAdminRoute) {
-        resetAdminLoginUI();
-        showView(devLoginView, "Admin Sign In");
-      } else {
-        showAuthStep("pw");
-        showView(authView);
-      }
-    }
-
-    routeApp();
-    window.addEventListener("hashchange", routeApp);
-
+    // Navigation buttons
+    backBtn.onclick = () => loadUserHome();
     adminPanelBtn.onclick = () => loadAdminPanel();
     logoutBtn.onclick = async () => {
       await sb.auth.signOut();
       isAdmin = false;
       sessionStorage.removeItem("admin_otp_verified");
-      currentSessionId = null;
-      window.location.hash = "";
       showAuthStep("pw");
-      showView(authView);
+      showView(authView, "StoryChat AI");
     };
 
     // User Home Tabs
@@ -723,8 +767,8 @@
       userTabHistoryBtn.classList.remove("active");
       userTabStories.classList.remove("hidden");
       userTabHistory.classList.add("hidden");
-      loadStories();
     };
+
     userTabHistoryBtn.onclick = () => {
       userTabHistoryBtn.classList.add("active");
       userTabStoriesBtn.classList.remove("active");
@@ -735,61 +779,195 @@
 
     async function loadUserHome() {
       showView(storiesView, "StoryChat AI");
-      await loadStories();
-      await loadUserHistory();
+      const list = document.getElementById("stories-list");
+      list.innerHTML = '<p class="status" style="grid-column:1/-1;">Loading stories...</p>';
+      const { data, error } = await sb
+        .from("stories")
+        .select("*")
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        list.innerHTML = `<p class="status" style="grid-column:1/-1;">Error loading stories: ${esc(error.message)}</p>`;
+        return;
+      }
+
+      allPublicStories = data || [];
+      renderGenreChips();
+      renderStoriesGrid();
+    }
+
+    function renderGenreChips() {
+      const chipBox = document.getElementById("genre-chips");
+      const genres = ["All", ...new Set(allPublicStories.map((s) => s.genre).filter(Boolean))];
+      chipBox.innerHTML = "";
+      genres.forEach((g) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (g === activeGenre ? " active" : "");
+        b.textContent = g;
+        b.onclick = () => { activeGenre = g; renderGenreChips(); renderStoriesGrid(); };
+        chipBox.appendChild(b);
+      });
+    }
+
+    function renderStoriesGrid() {
+      const list = document.getElementById("stories-list");
+      const filtered = activeGenre === "All"
+        ? allPublicStories
+        : allPublicStories.filter((s) => s.genre === activeGenre);
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<p class="status" style="grid-column:1/-1;">No stories available yet.</p>';
+        return;
+      }
+
+      list.innerHTML = "";
+      filtered.forEach((s) => {
+        const coverSrc = s.cover_url || DEFAULT_COVER;
+        const card = document.createElement("div");
+        card.className = "story-card";
+        card.onclick = () => startNewChat(s);
+        card.innerHTML = `
+          <div class="cover-wrap">
+            <span class="cover-badge">${esc(s.genre || "Story")}</span>
+            <img
+              src="${esc(coverSrc)}"
+              alt="${esc(s.title)}"
+              class="story-cover"
+              onerror="this.onerror=null; this.src='${DEFAULT_COVER}';"
+            />
+          </div>
+          <div class="story-card-body">
+            <div class="story-card-title">${esc(s.title)}</div>
+            <div class="story-card-desc">${esc(s.premise)}</div>
+            <button type="button" class="btn-primary story-card-btn">Start Story</button>
+          </div>
+        `;
+        list.appendChild(card);
+      });
     }
 
     async function loadUserHistory() {
       const box = document.getElementById("history-list");
+      box.innerHTML = '<p class="status">Loading your saved chats...</p>';
       const { data: { user } } = await sb.auth.getUser();
-      if (!user) { box.innerHTML = `<p class="status">Please sign in.</p>`; return; }
+      if (!user) { box.innerHTML = '<p class="status">Please sign in.</p>'; return; }
 
-      const { data: sessions, error } = await sb
-        .from("chat_sessions")
-        .select("id, story_id, message_count, updated_at, stories(id, title, genre, premise, opening_message)")
+      const { data, error } = await sb
+        .from("sessions")
+        .select("id, story_id, created_at, stories(title, genre)")
         .eq("user_id", user.id)
-        .order("updated_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(30);
 
-      if (error) { box.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
-      if (!sessions?.length) {
-        box.innerHTML = `<p class="status">No saved chats yet. Start any story from Explore Stories!</p>`;
+      if (error || !data || data.length === 0) {
+        box.innerHTML = '<p class="status">No saved chats yet. Start a story to see it here!</p>';
         return;
       }
 
       box.innerHTML = "";
-      sessions.forEach((s) => {
+      data.forEach((sess) => {
         const card = document.createElement("div");
         card.className = "card";
+        const title = sess.stories?.title || "Story";
+        const genre = sess.stories?.genre || "";
         card.innerHTML = `
           <div class="story-top">
-            <h2>${esc(s.stories?.title || "Story")}</h2>
-            <span class="badge">${esc(s.stories?.genre || "")}</span>
+            <h2>${esc(title)}</h2>
+            <span class="badge">${esc(genre || timeAgo(sess.created_at))}</span>
           </div>
-          <div class="meta-line">${s.message_count || 0} turns · Last active ${timeAgo(s.updated_at)}</div>
-          <div class="row-btns"><button class="btn-primary">Continue Chat</button></div>
+          <div class="meta-line">Started ${timeAgo(sess.created_at)}</div>
+          <div class="row-btns">
+            <button class="btn-primary" type="button">Resume Chat</button>
+          </div>
         `;
-        card.querySelector("button").onclick = () => resumeStory(s);
+        card.querySelector("button").onclick = () => resumeChat(sess.id, title);
         box.appendChild(card);
       });
     }
 
-    async function resumeStory(session) {
-      currentSessionId = session.id;
+    async function startNewChat(story) {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) { showView(authView, "StoryChat AI"); return; }
+
+      showView(chatView, story.title);
+      chatBox.innerHTML = '<div class="narrator">Starting your story...</div>';
+
+      const { data: sess, error } = await sb
+        .from("sessions")
+        .insert({ user_id: user.id, story_id: story.id })
+        .select()
+        .single();
+
+      if (error) {
+        chatBox.innerHTML = `<div class="narrator">Error: ${esc(error.message)}</div>`;
+        return;
+      }
+
+      currentSessionId = sess.id;
       chatBox.innerHTML = "";
-      showView(chatView, session.stories?.title || "Story");
-      if (session.stories?.opening_message) addSceneMessage(session.stories.opening_message);
 
-      const { data: msgs, error } = await sb
-        .from("messages")
-        .select("role, content")
-        .eq("session_id", session.id)
-        .order("created_at", { ascending: true });
-
-      if (error) { addSceneMessage("Narrator: Could not load history: " + error.message); return; }
-      (msgs || []).forEach((m) => m.role === "user" ? addUserBubble(m.content) : addSceneMessage(m.content));
+      if (story.opening_message) {
+        await sb.from("messages").insert({
+          session_id: currentSessionId,
+          role: "assistant",
+          content: story.opening_message,
+        });
+        addSceneMessage(story.opening_message);
+      }
     }
 
-    // Admin Tabs
+    async function resumeChat(sessionId, title) {
+      currentSessionId = sessionId;
+      showView(chatView, title);
+      chatBox.innerHTML = '<div class="narrator">Loading conversation...</div>';
+
+      const { data, error } = await sb
+        .from("messages")
+        .select("role, content")
+        .eq("session_id", sessionId)
+        .order("created_at", { ascending: true });
+
+      chatBox.innerHTML = "";
+      if (error || !data) {
+        chatBox.innerHTML = '<div class="narrator">Could not load messages.</div>';
+        return;
+      }
+      data.forEach((m) => {
+        if (m.role === "user") addUserBubble(m.content);
+        else addSceneMessage(m.content);
+      });
+    }
+
+    document.getElementById("chat-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text || !currentSessionId) return;
+
+      chatInput.value = "";
+      sendBtn.disabled = true;
+      addUserBubble(text);
+
+      await sb.from("messages").insert({
+        session_id: currentSessionId,
+        role: "user",
+        content: text,
+      });
+
+      const { data, error } = await sb.functions.invoke("chat-story", {
+        body: { session_id: currentSessionId, user_message: text },
+      });
+
+      sendBtn.disabled = false;
+      if (error || !data?.reply) {
+        addSceneMessage("Narrator: Connection hiccup. Please try sending that again.");
+        return;
+      }
+      addSceneMessage(data.reply);
+    };
+
+    // Admin Tabs & Panel
     document.querySelectorAll("#admin-view .tab-btn").forEach((btn) => {
       btn.onclick = () => {
         document.querySelectorAll("#admin-view .tab-btn").forEach((b) => b.classList.remove("active"));
@@ -798,338 +976,207 @@
         document.getElementById("tab-stories").classList.toggle("hidden", tab !== "stories");
         document.getElementById("tab-activity").classList.toggle("hidden", tab !== "activity");
         document.getElementById("tab-admins").classList.toggle("hidden", tab !== "admins");
-        if (tab === "activity") loadActivityTab();
-        if (tab === "admins") loadAdminsList();
       };
     });
 
     async function loadAdminPanel() {
       showView(adminView, "Admin Dashboard");
-      const list = document.getElementById("admin-stories-list");
-      const { data: stories, error } = await sb.from("stories").select("*").order("created_at", { ascending: false });
-      if (error) { list.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
+      await Promise.all([loadAdminStories(), loadAdminStats(), loadAdminActivity(), loadAdminsList()]);
+    }
 
-      const rows = stories || [];
-      document.getElementById("stat-stories").textContent = rows.length;
-      document.getElementById("stat-live").textContent = rows.filter((s) => s.is_published).length;
+    async function loadAdminStats() {
+      const [stRes, liveRes, seRes, msRes, adRes] = await Promise.all([
+        sb.from("stories").select("id", { count: "exact", head: true }),
+        sb.from("stories").select("id", { count: "exact", head: true }).eq("is_active", true),
+        sb.from("sessions").select("id", { count: "exact", head: true }),
+        sb.from("messages").select("id", { count: "exact", head: true }),
+        sb.from("admins").select("id", { count: "exact", head: true }),
+      ]);
+      document.getElementById("stat-stories").textContent = stRes.count ?? 0;
+      document.getElementById("stat-live").textContent = liveRes.count ?? 0;
+      document.getElementById("stat-sessions").textContent = seRes.count ?? 0;
+      document.getElementById("stat-messages").textContent = msRes.count ?? 0;
+      document.getElementById("stat-admins").textContent = adRes.count ?? 0;
+    }
 
-      const { count: sessCount } = await sb.from("chat_sessions").select("*", { count: "exact", head: true });
-      const { count: msgCount } = await sb.from("messages").select("*", { count: "exact", head: true });
-      document.getElementById("stat-sessions").textContent = sessCount ?? "-";
-      document.getElementById("stat-messages").textContent = msgCount ?? "-";
-
-      list.innerHTML = "";
-      rows.forEach((story) => {
+    async function loadAdminStories() {
+      const box = document.getElementById("admin-stories-list");
+      const { data, error } = await sb.from("stories").select("*").order("created_at", { ascending: false });
+      if (error || !data) { box.innerHTML = '<p class="status">Failed to load stories.</p>'; return; }
+      box.innerHTML = "";
+      data.forEach((s) => {
         const card = document.createElement("div");
         card.className = "card";
         card.innerHTML = `
           <div class="story-top">
-            <h2>${esc(story.title)}</h2>
-            <div style="display:flex; gap:6px;">
-              <span class="badge">${esc(story.genre)}</span>
-              <span class="badge ${story.is_published ? "live" : "paused"}">${story.is_published ? "LIVE" : "PAUSED"}</span>
-            </div>
+            <h2>${esc(s.title)}</h2>
+            <span class="badge ${s.is_active ? "live" : "paused"}">${s.is_active ? "LIVE" : "PAUSED"}</span>
           </div>
-          <p>${esc(story.premise)}</p>
+          <p>${esc(s.genre)} • ${esc(s.premise)}</p>
           <div class="row-btns">
-            <button class="btn-primary" data-action="test">Test Chat</button>
-            <button class="btn-secondary" data-action="edit">Edit</button>
-            <button class="${story.is_published ? "btn-secondary" : "btn-success"}" data-action="toggle">${story.is_published ? "Pause" : "Publish"}</button>
-            <button class="btn-danger" data-action="delete">Delete</button>
+            <button class="btn-secondary edit-btn" type="button">Edit</button>
+            <button class="btn-secondary toggle-btn" type="button">${s.is_active ? "Pause" : "Go Live"}</button>
+            <button class="btn-danger del-btn" type="button">Delete</button>
           </div>
         `;
-        card.querySelector('[data-action="test"]').onclick = () => startStory(story);
-        card.querySelector('[data-action="edit"]').onclick = () => fillEditForm(story);
-        card.querySelector('[data-action="toggle"]').onclick = async () => {
-          await sb.from("stories").update({ is_published: !story.is_published }).eq("id", story.id);
-          loadAdminPanel();
+        card.querySelector(".edit-btn").onclick = () => {
+          document.getElementById("edit-story-id").value = s.id;
+          document.getElementById("st-title").value = s.title || "";
+          document.getElementById("st-genre").value = s.genre || "";
+          document.getElementById("st-cover").value = s.cover_url || "";
+          document.getElementById("st-premise").value = s.premise || "";
+          document.getElementById("st-opening").value = s.opening_message || "";
+          document.getElementById("st-prompt").value = s.system_prompt || "";
+          document.getElementById("story-form-title").textContent = "Edit Story";
+          document.getElementById("story-submit-btn").textContent = "Save Changes";
+          document.getElementById("cancel-edit-btn").classList.remove("hidden");
         };
-        card.querySelector('[data-action="delete"]').onclick = async () => {
-          if (!confirm(`Delete "${story.title}"?`)) return;
-          await sb.from("stories").delete().eq("id", story.id);
-          loadAdminPanel();
+        card.querySelector(".toggle-btn").onclick = async () => {
+          await sb.from("stories").update({ is_active: !s.is_active }).eq("id", s.id);
+          loadAdminStories(); loadAdminStats();
         };
-        list.appendChild(card);
-      });
-
-      loadAdminsList();
-    }
-
-    function fillEditForm(story) {
-      document.getElementById("edit-story-id").value = story.id;
-      document.getElementById("st-title").value = story.title || "";
-      document.getElementById("st-genre").value = story.genre || "";
-      document.getElementById("st-premise").value = story.premise || "";
-      document.getElementById("st-opening").value = story.opening_message || "";
-      document.getElementById("st-prompt").value = story.system_prompt || "";
-      document.getElementById("story-form-title").textContent = "Edit Story: " + story.title;
-      document.getElementById("story-submit-btn").textContent = "Save Changes";
-      document.getElementById("cancel-edit-btn").classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-
-    function resetStoryForm() {
-      document.getElementById("add-story-form").reset();
-      document.getElementById("edit-story-id").value = "";
-      document.getElementById("story-form-title").textContent = "Add New Story";
-      document.getElementById("story-submit-btn").textContent = "Publish Story Live";
-      document.getElementById("cancel-edit-btn").classList.add("hidden");
-    }
-    document.getElementById("cancel-edit-btn").onclick = resetStoryForm;
-
-    document.getElementById("add-story-form").onsubmit = async (e) => {
-      e.preventDefault();
-      const status = document.getElementById("add-story-status");
-      const editId = document.getElementById("edit-story-id").value;
-      const payload = {
-        title: document.getElementById("st-title").value.trim(),
-        genre: document.getElementById("st-genre").value.trim(),
-        premise: document.getElementById("st-premise").value.trim(),
-        opening_message: document.getElementById("st-opening").value.trim(),
-        system_prompt: document.getElementById("st-prompt").value.trim(),
-      };
-      status.textContent = editId ? "Saving changes..." : "Deploying story...";
-      const res = editId
-        ? await sb.from("stories").update(payload).eq("id", editId)
-        : await sb.from("stories").insert({ ...payload, is_published: true });
-      if (res.error) { status.textContent = "Error: " + res.error.message; return; }
-      status.textContent = editId ? "Story updated!" : "Story deployed live!";
-      resetStoryForm();
-      loadAdminPanel();
-    };
-
-    async function loadActivityTab() {
-      const lbBox = document.getElementById("leaderboard-list");
-      const sessBox = document.getElementById("sessions-list");
-      document.getElementById("transcript-card").classList.add("hidden");
-
-      const { data: sessions, error } = await sb
-        .from("chat_sessions")
-        .select("id, story_id, message_count, story_summary, updated_at, stories(title, genre)")
-        .order("updated_at", { ascending: false })
-        .limit(50);
-
-      if (error) { lbBox.innerHTML = `<p class="status">${esc(error.message)}</p>`; return; }
-      const rows = sessions || [];
-      if (!rows.length) {
-        lbBox.innerHTML = `<p class="status">No user activity yet.</p>`;
-        sessBox.innerHTML = `<p class="status">No sessions yet.</p>`;
-        return;
-      }
-
-      const statsMap = {};
-      rows.forEach((s) => {
-        const title = s.stories?.title || "Unknown Story";
-        if (!statsMap[title]) statsMap[title] = { title, plays: 0, msgs: 0 };
-        statsMap[title].plays += 1;
-        statsMap[title].msgs += s.message_count || 0;
-      });
-      const ranked = Object.values(statsMap).sort((a, b) => b.plays - a.plays);
-      lbBox.innerHTML = "";
-      ranked.forEach((item, idx) => {
-        const avg = item.plays ? (item.msgs / item.plays).toFixed(1) : "0";
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="story-top"><h2>#${idx + 1} ${esc(item.title)}</h2><span class="badge">${item.plays} plays</span></div>
-          <div class="meta-line">Total AI replies: ${item.msgs} · Avg per session: ${avg}</div>
-        `;
-        lbBox.appendChild(card);
-      });
-
-      sessBox.innerHTML = "";
-      rows.forEach((s) => {
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="story-top"><h2>${esc(s.stories?.title || "Unknown Story")}</h2><span class="badge">${s.message_count || 0} turns</span></div>
-          <div class="meta-line">Active ${timeAgo(s.updated_at)} · Session ID: ${s.id.slice(0, 8)}...</div>
-          <div class="row-btns">
-            <button class="btn-secondary" data-action="view">View Chat</button>
-            <button class="btn-danger" data-action="del">Delete Session</button>
-          </div>
-        `;
-        card.querySelector('[data-action="view"]').onclick = () => viewTranscript(s);
-        card.querySelector('[data-action="del"]').onclick = async () => {
-          if (!confirm("Delete this chat session and all its messages?")) return;
-          await sb.from("chat_sessions").delete().eq("id", s.id);
-          loadActivityTab();
-        };
-        sessBox.appendChild(card);
-      });
-    }
-
-    async function viewTranscript(session) {
-      const card = document.getElementById("transcript-card");
-      const box = document.getElementById("transcript-box");
-      const sumBox = document.getElementById("transcript-summary");
-      document.getElementById("transcript-title").textContent = session.stories?.title || "Session Transcript";
-      card.classList.remove("hidden");
-      box.innerHTML = `<p class="status">Loading messages...</p>`;
-
-      if (session.story_summary) {
-        sumBox.classList.remove("hidden");
-        sumBox.textContent = "AI Memory Snapshot:\n" + session.story_summary;
-      } else {
-        sumBox.classList.add("hidden");
-      }
-
-      const { data: msgs, error } = await sb
-        .from("messages")
-        .select("role, content, created_at")
-        .eq("session_id", session.id)
-        .order("created_at", { ascending: true });
-
-      if (error || !msgs?.length) {
-        box.innerHTML = `<p class="status">${error ? esc(error.message) : "No messages in this session yet."}</p>`;
-        return;
-      }
-
-      box.innerHTML = "";
-      msgs.forEach((m) => {
-        const div = document.createElement("div");
-        div.className = `t-msg ${m.role}`;
-        div.textContent = m.content;
-        box.appendChild(div);
-      });
-      card.scrollIntoView({ behavior: "smooth" });
-    }
-    document.getElementById("close-transcript-btn").onclick = () => {
-      document.getElementById("transcript-card").classList.add("hidden");
-    };
-
-    async function loadAdminsList() {
-      const box = document.getElementById("admin-users-list");
-      const { data, error } = await sb.functions.invoke("manage-admins", { body: { action: "list_admins" } });
-      if (error || data?.error) { box.innerHTML = `<p class="status">${esc(error?.message || data.error)}</p>`; return; }
-      const admins = data.admins || [];
-      document.getElementById("stat-admins").textContent = admins.length;
-      box.innerHTML = "";
-      admins.forEach((adm) => {
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="story-top"><h2>${esc(adm.display_name || "Admin")}</h2><span class="badge live">ADMIN</span></div>
-          <div class="row-btns"><button class="btn-danger">Remove Admin</button></div>
-        `;
-        card.querySelector("button").onclick = async () => {
-          if (!confirm(`Remove admin access for "${adm.display_name}"?`)) return;
-          const { data: res } = await sb.functions.invoke("manage-admins", { body: { action: "remove_admin", target_user_id: adm.id } });
-          if (res?.error) alert(res.error);
-          loadAdminsList();
+        card.querySelector(".del-btn").onclick = async () => {
+          if (!confirm(`Delete "${s.title}"?`)) return;
+          await sb.from("stories").delete().eq("id", s.id);
+          loadAdminStories(); loadAdminStats();
         };
         box.appendChild(card);
       });
     }
 
-    document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
+    document.getElementById("cancel-edit-btn").onclick = () => {
+      document.getElementById("add-story-form").reset();
+      document.getElementById("edit-story-id").value = "";
+      document.getElementById("story-form-title").textContent = "Add New Story";
+      document.getElementById("story-submit-btn").textContent = "Publish Story Live";
+      document.getElementById("cancel-edit-btn").classList.add("hidden");
+    };
+
+    document.getElementById("add-story-form").onsubmit = async (e) => {
       e.preventDefault();
-      const status = document.getElementById("add-admin-status");
-      status.textContent = "Creating admin...";
-      const { data, error } = await sb.functions.invoke("manage-admins", {
-        body: {
-          action: "create_admin",
-          display_name: document.getElementById("adm-name").value.trim(),
-          email: document.getElementById("adm-email").value.trim(),
-          password: document.getElementById("adm-pass").value,
-        },
-      });
-      if (error || data?.error) { status.textContent = "Error: " + (error?.message || data.error); return; }
-      status.textContent = data.message;
-      e.target.reset();
-      loadAdminsList();
-    });
+      const id = document.getElementById("edit-story-id").value;
+      const status = document.getElementById("add-story-status");
+      const payload = {
+        title: document.getElementById("st-title").value.trim(),
+        genre: document.getElementById("st-genre").value.trim(),
+        cover_url: document.getElementById("st-cover").value.trim() || null,
+        premise: document.getElementById("st-premise").value.trim(),
+        opening_message: document.getElementById("st-opening").value.trim(),
+        system_prompt: document.getElementById("st-prompt").value.trim(),
+        is_active: true,
+      };
+      status.textContent = "Saving...";
+      const res = id
+        ? await sb.from("stories").update(payload).eq("id", id)
+        : await sb.from("stories").insert(payload);
 
-    async function loadStories() {
-      const list = document.getElementById("stories-list");
-      const { data: stories, error } = await sb
-        .from("stories")
-        .select("id, title, genre, premise, opening_message")
-        .eq("is_published", true);
+      if (res.error) { status.textContent = "Error: " + res.error.message; return; }
+      status.textContent = id ? "Story updated!" : "Story published live!";
+      document.getElementById("cancel-edit-btn").click();
+      loadAdminStories(); loadAdminStats();
+    };
 
-      if (error || !stories?.length) {
-        document.getElementById("genre-chips").innerHTML = "";
-        list.innerHTML = `<p class="status">${error ? esc(error.message) : "No live stories right now."}</p>`;
+    async function loadAdminActivity() {
+      const lb = document.getElementById("leaderboard-list");
+      const sl = document.getElementById("sessions-list");
+      const { data: sessions } = await sb
+        .from("sessions")
+        .select("id, created_at, stories(title)")
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (!sessions || sessions.length === 0) {
+        lb.innerHTML = '<p class="status">No activity yet.</p>';
+        sl.innerHTML = '<p class="status">No sessions yet.</p>';
         return;
       }
 
-      allPublicStories = stories;
-      const genres = ["All", ...new Set(stories.map((s) => s.genre).filter(Boolean))];
-      const chipsEl = document.getElementById("genre-chips");
-      chipsEl.innerHTML = "";
-      genres.forEach((g) => {
-        const b = document.createElement("button");
-        b.className = `chip ${g === activeGenre ? "active" : ""}`;
-        b.textContent = g;
-        b.onclick = () => { activeGenre = g; renderPublicStories(); };
-        chipsEl.appendChild(b);
+      const counts = {};
+      sessions.forEach((s) => {
+        const t = s.stories?.title || "Unknown";
+        counts[t] = (counts[t] || 0) + 1;
       });
-      renderPublicStories();
-    }
+      lb.innerHTML = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([t, c]) => `<div class="card"><div class="story-top"><h2>${esc(t)}</h2><span class="badge">${c} chats</span></div></div>`)
+        .join("");
 
-    function renderPublicStories() {
-      document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.textContent === activeGenre));
-      const list = document.getElementById("stories-list");
-      const filtered = activeGenre === "All" ? allPublicStories : allPublicStories.filter((s) => s.genre === activeGenre);
-      list.innerHTML = "";
-      filtered.forEach((story) => {
+      sl.innerHTML = "";
+      sessions.forEach((s) => {
         const card = document.createElement("div");
         card.className = "card";
         card.innerHTML = `
-          <div class="story-top"><h2>${esc(story.title)}</h2><span class="badge">${esc(story.genre)}</span></div>
-          <p>${esc(story.premise)}</p>
-          <button class="btn-primary">Join Scene</button>
+          <div class="story-top">
+            <h2>${esc(s.stories?.title || "Story")}</h2>
+            <span class="badge">${timeAgo(s.created_at)}</span>
+          </div>
+          <button class="btn-secondary" type="button">View Transcript</button>
         `;
-        card.querySelector("button").onclick = () => startStory(story);
-        list.appendChild(card);
+        card.querySelector("button").onclick = () => viewTranscript(s.id, s.stories?.title || "Story");
+        sl.appendChild(card);
       });
     }
 
-    async function startStory(story) {
-      const { data: { user } } = await sb.auth.getUser();
-      const { data: session, error } = await sb
-        .from("chat_sessions")
-        .insert({ user_id: user.id, story_id: story.id })
-        .select()
-        .single();
+    async function viewTranscript(sessionId, title) {
+      const card = document.getElementById("transcript-card");
+      const box = document.getElementById("transcript-box");
+      document.getElementById("transcript-title").textContent = title;
+      card.classList.remove("hidden");
+      box.innerHTML = '<p class="status">Loading transcript...</p>';
+      const { data } = await sb.from("messages").select("role, content").eq("session_id", sessionId).order("created_at", { ascending: true });
+      box.innerHTML = (data || []).map((m) => `<div class="t-msg ${m.role}">${esc(m.content)}</div>`).join("");
+    }
+    document.getElementById("close-transcript-btn").onclick = () => document.getElementById("transcript-card").classList.add("hidden");
 
-      if (error) { alert(error.message); return; }
-      currentSessionId = session.id;
-      chatBox.innerHTML = "";
-      showView(chatView, story.title);
-      addSceneMessage(story.opening_message);
+    async function loadAdminsList() {
+      const box = document.getElementById("admin-users-list");
+      const { data } = await sb.from("admins").select("*").order("created_at", { ascending: false });
+      box.innerHTML = (data || []).map((a) => `<div class="card"><div class="story-top"><h2>${esc(a.name || a.email)}</h2><span class="badge live">ADMIN</span></div><p>${esc(a.email)}</p></div>`).join("");
     }
 
-    document.getElementById("chat-form").onsubmit = async (e) => {
+    document.getElementById("add-admin-form").onsubmit = async (e) => {
       e.preventDefault();
-      const text = chatInput.value.trim();
-      if (!text || !currentSessionId) return;
-
-      addUserBubble(text);
-      chatInput.value = "";
-      sendBtn.disabled = true;
-
-      const typing = document.createElement("div");
-      typing.className = "narrator";
-      typing.textContent = "Characters are replying...";
-      chatBox.appendChild(typing);
-      chatBox.scrollTop = chatBox.scrollHeight;
-
-      const { data, error } = await sb.functions.invoke("chat-turn", {
-        body: { session_id: currentSessionId, user_message: text },
+      const status = document.getElementById("add-admin-status");
+      status.textContent = "Adding admin...";
+      const { error } = await sb.from("admins").insert({
+        name: document.getElementById("adm-name").value.trim(),
+        email: document.getElementById("adm-email").value.trim(),
       });
-
-      typing.remove();
-      sendBtn.disabled = false;
-
-      if (error) {
-        addSceneMessage("Narrator: Error: " + error.message);
-      } else {
-        addSceneMessage(data.reply || "Narrator: ...");
-      }
+      if (error) { status.textContent = "Error: " + error.message; return; }
+      status.textContent = "Admin added!";
+      e.target.reset();
+      loadAdminsList(); loadAdminStats();
     };
 
-    backBtn.onclick = () => loadUserHome();
+    // Main Router
+    async function routeApp() {
+      const hash = window.location.hash;
+      const { data: { session } } = await sb.auth.getSession();
+
+      if (hash === "#admin") {
+        if (session?.user) {
+          const ok = await checkAdminRole(session.user);
+          if (ok && sessionStorage.getItem("admin_otp_verified") === "true") {
+            loadAdminPanel();
+            return;
+          }
+        }
+        resetAdminLoginUI();
+        showView(devLoginView, "Admin Sign In");
+        return;
+      }
+
+      if (session?.user) {
+        await checkAdminRole(session.user);
+        loadUserHome();
+      } else {
+        showAuthStep("pw");
+        showView(authView, "StoryChat AI");
+      }
+    }
+
+    window.addEventListener("hashchange", routeApp);
+    routeApp();
   </script>
 </body>
 </html>
