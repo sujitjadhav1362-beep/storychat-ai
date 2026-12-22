@@ -36,7 +36,7 @@
     .badge.paused { background: #450a0a; color: #fca5a5; }
     .card p { font-size: 0.87rem; color: #94a3b8; line-height: 1.45; margin-bottom: 10px; }
 
-    /* Story Cover Grid (Wattpad / Pocket FM style) */
+    /* Story Cover Grid */
     .story-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -188,7 +188,7 @@
   </header>
 
   <div class="container">
-    <!-- View 1: User Auth (Password + OTP + Forgot Password) -->
+    <!-- View 1: User Auth -->
     <div id="auth-view" class="card welcome-box">
       <h2>StoryChat AI</h2>
       <p class="sub" id="auth-subtitle">Sign in to save and continue your stories anytime.</p>
@@ -198,7 +198,6 @@
         <button id="mode-phone-btn" type="button">Mobile</button>
       </div>
 
-      <!-- Step A: Login with Password -->
       <form id="pw-login-form">
         <label id="pw-target-label">Email Address</label>
         <input id="pw-target" type="email" required placeholder="you@example.com" />
@@ -211,7 +210,6 @@
         </div>
       </form>
 
-      <!-- Step B: Send OTP -->
       <form id="otp-send-form" class="hidden">
         <label id="otp-target-label">Email Address</label>
         <input id="otp-target" type="email" required placeholder="you@example.com" />
@@ -221,7 +219,6 @@
         </div>
       </form>
 
-      <!-- Step C: Verify OTP (supports 6 or 8 digits) -->
       <form id="otp-verify-form" class="hidden">
         <label>Enter OTP Code</label>
         <input id="auth-otp" type="text" inputmode="numeric" maxlength="8" placeholder="123456" required />
@@ -229,7 +226,6 @@
         <button type="button" id="change-target-btn" class="btn-secondary full-btn">Change Email / Number</button>
       </form>
 
-      <!-- Step D: Create / Reset Password -->
       <form id="set-pw-form" class="hidden">
         <label id="new-pw-label">Create Your Password</label>
         <input id="new-pw-input" type="password" required minlength="6" placeholder="Min 6 characters" />
@@ -240,14 +236,14 @@
       <p id="auth-status" class="status"></p>
     </div>
 
-    <!-- View 2: Hidden Admin Login (2-Step: Email/Password + Mandatory OTP + Alerts) -->
+    <!-- View 2: Super Admin Login -->
     <div id="dev-login-view" class="card welcome-box hidden">
       <h2>Admin Sign In</h2>
       <p class="sub" id="dev-subtitle">Step 1: Verify your admin email and password.</p>
 
       <form id="dev-login-form">
         <label>Admin Email</label>
-        <input id="dev-email" type="email" required placeholder="admin@example.com" />
+        <input id="dev-email" type="email" required value="sujitjadhav1362@gmail.com" />
         <label>Password</label>
         <input id="dev-pass" type="password" required placeholder="••••••••" />
         <label>Send OTP to (Email or Mobile)</label>
@@ -273,7 +269,7 @@
       <p id="dev-login-status" class="status"></p>
     </div>
 
-    <!-- View 3: Hidden Admin Dashboard -->
+    <!-- View 3: Admin Dashboard -->
     <div id="admin-view" class="hidden">
       <div class="stats-grid">
         <div class="stat-card"><div class="val" id="stat-stories">-</div><div class="lbl">Total Stories</div></div>
@@ -355,7 +351,7 @@
       </div>
     </div>
 
-    <!-- View 4: User Home (Explore Stories + My History) -->
+    <!-- View 4: User Home -->
     <div id="stories-view" class="hidden">
       <div class="tabs">
         <button class="tab-btn active" id="user-tab-stories-btn" type="button">Explore Stories</button>
@@ -381,7 +377,6 @@
   </div>
 
   <script>
-    // Register Service Worker for PWA installability & PWABuilder
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -390,11 +385,9 @@
 
     const SUPABASE_URL = "https://ggqvmgvhnrpyvbisqbdt.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_w8OufHzJn30bcKXyT79ZbQ_ejQJXxOJ";
-
-    // Default fallback cover if a story doesn't have its own cover_url yet
+    const SUPER_ADMIN_EMAIL = "sujitjadhav1362@gmail.com";
     const DEFAULT_COVER = "./icon-512.png";
 
-    // Uses sessionStorage so closing the browser tab clears the login session
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         storage: window.sessionStorage,
@@ -403,8 +396,8 @@
 
     let currentSessionId = null;
     let isAdmin = false;
-    let authChannel = "email"; // "email" | "phone"
-    let otpPurpose = "signup"; // "signup" | "reset"
+    let authChannel = "email";
+    let otpPurpose = "signup";
     let otpTarget = "";
     let allPublicStories = [];
     let activeGenre = "All";
@@ -519,7 +512,6 @@
     document.getElementById("back-to-pw-btn").onclick = () => showAuthStep("pw");
     document.getElementById("change-target-btn").onclick = () => showAuthStep("otp");
 
-    // User: Password Login
     pwLoginForm.onsubmit = async (e) => {
       e.preventDefault();
       const target = document.getElementById("pw-target").value.trim();
@@ -533,7 +525,6 @@
       loadUserHome();
     };
 
-    // User: Send OTP
     otpSendForm.onsubmit = async (e) => {
       e.preventDefault();
       otpTarget = document.getElementById("otp-target").value.trim();
@@ -545,7 +536,6 @@
       authStatus.textContent = `OTP sent to ${otpTarget}.`;
     };
 
-    // User: Verify OTP
     otpVerifyForm.onsubmit = async (e) => {
       e.preventDefault();
       const token = document.getElementById("auth-otp").value.trim();
@@ -559,7 +549,6 @@
       showAuthStep("setpw");
     };
 
-    // User: Save / Reset Password
     setPwForm.onsubmit = async (e) => {
       e.preventDefault();
       const newPassword = document.getElementById("new-pw-input").value;
@@ -571,14 +560,12 @@
     };
     document.getElementById("skip-pw-btn").onclick = () => loadUserHome();
 
-    // Admin Security Alert Helper
     async function sendSecurityAlert(email, event_type, details) {
       await sb.functions.invoke("admin-auth-alert", {
         body: { email, event_type, details },
       }).catch(() => {});
     }
 
-    // Admin 2-Step Login (Password -> Mandatory OTP + Alerts)
     const devOtpChannel = document.getElementById("dev-otp-channel");
     const devPhoneWrap = document.getElementById("dev-phone-wrap");
     const devLoginForm = document.getElementById("dev-login-form");
@@ -599,7 +586,7 @@
 
     devLoginForm.onsubmit = async (e) => {
       e.preventDefault();
-      pendingAdminEmail = document.getElementById("dev-email").value.trim();
+      pendingAdminEmail = document.getElementById("dev-email").value.trim().toLowerCase();
       const password = document.getElementById("dev-pass").value;
       pendingAdminChannel = devOtpChannel.value;
       pendingAdminTarget = pendingAdminChannel === "phone"
@@ -616,7 +603,7 @@
 
       if (error) {
         document.getElementById("dev-pw-btn").disabled = false;
-        devStatus.textContent = "Invalid credentials. Security alert sent.";
+        devStatus.textContent = "Invalid credentials: " + error.message;
         await sendSecurityAlert(pendingAdminEmail, "WRONG_PASSWORD", "Failed admin password login.");
         return;
       }
@@ -625,7 +612,7 @@
       if (!ok) {
         await sb.auth.signOut();
         document.getElementById("dev-pw-btn").disabled = false;
-        devStatus.textContent = "Access denied. Security alert sent.";
+        devStatus.textContent = "Access denied. Only " + SUPER_ADMIN_EMAIL + " is allowed.";
         await sendSecurityAlert(pendingAdminEmail, "NON_ADMIN_ATTEMPT", "Non-admin account tried opening #admin.");
         return;
       }
@@ -740,14 +727,13 @@
       chatBox.scrollTop = chatBox.scrollHeight;
     }
 
+    // Direct Super Admin Check (never fails due to RLS or table lookup)
     async function checkAdminRole(user) {
-      if (!user) { isAdmin = false; return false; }
-      const { data } = await sb.from("admins").select("email").eq("email", user.email).maybeSingle();
-      isAdmin = !!data;
+      if (!user || !user.email) { isAdmin = false; return false; }
+      isAdmin = user.email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase();
       return isAdmin;
     }
 
-    // Navigation buttons
     backBtn.onclick = () => loadUserHome();
     adminPanelBtn.onclick = () => loadAdminPanel();
     logoutBtn.onclick = async () => {
@@ -758,7 +744,6 @@
       showView(authView, "StoryChat AI");
     };
 
-    // User Home Tabs
     const userTabStoriesBtn = document.getElementById("user-tab-stories-btn");
     const userTabHistoryBtn = document.getElementById("user-tab-history-btn");
     const userTabStories = document.getElementById("user-tab-stories");
@@ -969,7 +954,6 @@
       addSceneMessage(data.reply);
     };
 
-    // Cover Image Live Preview (File or URL)
     const coverFileInput = document.getElementById("st-cover-file");
     const coverUrlInput = document.getElementById("st-cover");
     const coverPreview = document.getElementById("st-cover-preview");
@@ -991,7 +975,6 @@
       }
     };
 
-    // Admin Tabs & Panel
     document.querySelectorAll("#admin-view .tab-btn").forEach((btn) => {
       btn.onclick = () => {
         document.querySelectorAll("#admin-view .tab-btn").forEach((b) => b.classList.remove("active"));
@@ -1203,7 +1186,6 @@
       loadAdminsList(); loadAdminStats();
     };
 
-    // Main Router
     async function routeApp() {
       const hash = window.location.hash;
       const { data: { session } } = await sb.auth.getSession();
