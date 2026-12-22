@@ -1073,7 +1073,6 @@
       const id = document.getElementById("edit-story-id").value;
       const status = document.getElementById("add-story-status");
       const submitBtn = document.getElementById("story-submit-btn");
-
       submitBtn.disabled = true;
 
       let coverUrl = document.getElementById("st-cover").value.trim() || null;
@@ -1081,16 +1080,25 @@
 
       if (coverFile) {
         status.textContent = "Uploading cover image...";
-        const ext = coverFile.name.split(".").pop();
-        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-        const { error: uploadErr } = await sb.storage.from("covers").upload(fileName, coverFile, { upsert: true });
+        const ext = (coverFile.name.split(".").pop() || "jpg").toLowerCase();
+        const fileName = `cover-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+        const { error: uploadErr } = await sb.storage
+          .from("covers")
+          .upload(fileName, coverFile, {
+            cacheControl: "0",
+            upsert: true,
+            contentType: coverFile.type || "image/jpeg",
+          });
+
         if (uploadErr) {
-          status.textContent = "Cover upload failed: " + uploadErr.message;
+          status.textContent = "Upload failed: " + uploadErr.message;
           submitBtn.disabled = false;
           return;
         }
+
         const { data: pubData } = sb.storage.from("covers").getPublicUrl(fileName);
-        coverUrl = pubData.publicUrl;
+        coverUrl = `${pubData.publicUrl}?v=${Date.now()}`;
       }
 
       const payload = {
@@ -1102,16 +1110,22 @@
         system_prompt: document.getElementById("st-prompt").value.trim(),
         is_active: true,
       };
-      status.textContent = "Saving...";
+
+      status.textContent = "Saving story...";
       const res = id
-        ? await sb.from("stories").update(payload).eq("id", id)
-        : await sb.from("stories").insert(payload);
+        ? await sb.from("stories").update(payload).eq("id", id).select()
+        : await sb.from("stories").insert(payload).select();
 
       submitBtn.disabled = false;
-      if (res.error) { status.textContent = "Error: " + res.error.message; return; }
-      status.textContent = id ? "Story updated!" : "Story published live!";
+      if (res.error) {
+        status.textContent = "Database error: " + res.error.message;
+        return;
+      }
+
+      status.textContent = id ? "Story & cover updated live!" : "Story published live!";
       document.getElementById("cancel-edit-btn").click();
-      loadAdminStories(); loadAdminStats();
+      await loadAdminStories();
+      await loadAdminStats();
     };
 
     async function loadAdminActivity() {
