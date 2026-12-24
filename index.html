@@ -628,22 +628,53 @@
     };
 
     // AI Admin Agent Click Handler
-    document.getElementById("agent-send-btn").onclick = async () => {
-      const input = document.getElementById("agent-input");
-      const log = document.getElementById("agent-log");
-      const message = input.value.trim();
-      if (!message) return;
+       // AI Admin Agent Click Handler (with full error reporting)
+    const agentSendBtn = document.getElementById("agent-send-btn");
+    const agentInput = document.getElementById("agent-input");
+    const agentLog = document.getElementById("agent-log");
 
-      log.textContent = "Thinking...";
-      input.value = "";
-
-      const { data, error } = await sb.functions.invoke("admin-agent", { body: { message } });
-      if (error) {
-        log.textContent = "Error: " + error.message;
+    async function runAdminAgent() {
+      const message = agentInput.value.trim();
+      if (!message) {
+        agentLog.textContent = "Type a command first.";
         return;
       }
-      log.textContent = data?.reply || "Done.";
-    };
+
+      agentLog.textContent = "Thinking...";
+      agentSendBtn.disabled = true;
+      agentInput.value = "";
+
+      try {
+        const { data, error } = await sb.functions.invoke("admin-agent", {
+          body: { message },
+        });
+        if (error) {
+          agentLog.textContent = "Function Error: " + error.message;
+        } else {
+          agentLog.textContent = data?.reply || "No reply from agent.";
+          // Refresh stats & stories if the agent created/updated something
+          loadAdminStats();
+          loadAdminStories();
+        }
+      } catch (err) {
+        agentLog.textContent = "Crash: " + err.message;
+      } finally {
+        agentSendBtn.disabled = false;
+      }
+    }
+
+    if (agentSendBtn) {
+      agentSendBtn.addEventListener("click", runAdminAgent);
+    }
+    if (agentInput) {
+      agentInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runAdminAgent();
+        }
+      });
+    }
+
 
     // User Home: Stories & History
     document.getElementById("user-tab-stories-btn").onclick = () => {
