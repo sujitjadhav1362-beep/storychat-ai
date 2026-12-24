@@ -268,6 +268,15 @@
 
       <p id="dev-login-status" class="status"></p>
     </div>
+    <div class="card">
+  <h2>🤖 AI Admin Agent</h2>
+  <div id="agent-log" style="font-size:0.84rem; color:#cbd5e1; margin:8px 0; white-space:pre-wrap;"></div>
+  <div style="display:flex; gap:8px;">
+    <input id="agent-input" type="text" placeholder="e.g., Create a thriller story about a midnight train..." />
+    <button id="agent-send-btn" type="button" class="btn-primary">Ask</button>
+  </div>
+</div>
+
 
     <!-- View 3: Admin Dashboard -->
     <div id="admin-view" class="hidden">
@@ -1229,5 +1238,25 @@
     window.addEventListener("hashchange", routeApp);
     routeApp();
   </script>
+  document.getElementById("agent-send-btn").onclick = async () => {
+  const input = document.getElementById("agent-input");
+  const log = document.getElementById("agent-log");
+  const message = input.value.trim();
+  if (!message) return;
+
+  log.textContent = "Thinking...";
+  input.value = "";
+
+  const { data, error } = await sb.functions.invoke("admin-agent", {
+    body: { message },
+  });
+
+  if (error) {
+    log.textContent = "Error: " + error.message;
+    return;
+  }
+  log.textContent = data.reply || "Done.";
+};
+
 </body>
 </html>
