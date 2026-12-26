@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StoryChat AI (v2 Test)</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d0d14;
+      color: #f3f4f6;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 12px 16px;
+      background: #161622;
+      border-bottom: 1px solid #26263a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: #c4b5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn {
+      background: #26263a;
+      color: #fff;
+      border: 1px solid #3f3f5c;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #7c3aed;
+      border-color: #7c3aed;
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: #161622;
+      border: 1px solid #26263a;
+      border-radius: 14px;
+      padding: 16px;
+      max-width: 480px;
+      width: 100%;
+      margin: 24px auto;
+    }
+    input, textarea, select {
+      width: 100%;
+      background: #0d0d14;
+      color: #fff;
+      border: 1px solid #32324d;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      margin-top: 8px;
+      outline: none;
+    }
+    .story-item {
+      padding: 12px;
+      border-radius: 10px;
+      background: #1e1e2e;
+      border: 1px solid #2f2f46;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+    .story-item h3 { margin: 0 0 4px; font-size: 15px; color: #ddd6fe; }
+    .story-item p { margin: 0; font-size: 13px; color: #9ca3af; }
+    .msg {
+      max-width: 85%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #7c3aed;
+      color: #fff;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: #1c1c2a;
+      border: 1px solid #2d2d44;
+      color: #e5e7eb;
+    }
+    footer {
+      padding: 10px 12px;
+      background: #161622;
+      border-top: 1px solid #26263a;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    footer input { margin-top: 0; flex: 1; border-radius: 999px; }
+    .hidden { display: none !important; }
+    .muted { color: #9ca3af; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <!-- Instant non-blocking splash screen -->
+  <script src="./splash-boot.js"></script>
+  <!-- Clean v2 chat caller -->
+  <script src="./chat-v2-client.js"></script>
+
+  <header>
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <button id="backBtn" class="btn hidden" onclick="showStories()">←</button>
+      <h1 id="headerTitle">StoryChat AI v2</h1>
+    </div>
+    <button id="logoutBtn" class="btn hidden" onclick="logout()">Logout</button>
+  </header>
+
+  <main id="authView" class="hidden">
+    <div class="card">
+      <h2 style="margin:0 0 6px;">Sign In</h2>
+      <p class="muted" style="margin:0 0 12px;">Test the new fast v2 chat without touching your old app.</p>
+      <input id="emailInput" type="email" placeholder="Email" />
+      <input id="passwordInput" type="password" placeholder="Password" />
+      <button class="btn btn-primary" style="width:100%;margin-top:12px;padding:10px;" onclick="signIn()">Sign In</button>
+      <p id="authError" class="muted" style="color:#f87171;margin-top:10px;"></p>
+    </div>
+  </main>
+
+  <main id="storiesView" class="hidden">
+    <div style="max-width:600px;width:100%;margin:0 auto;">
+      <h2 style="margin:0 0 8px;font-size:18px;">Pick a Story</h2>
+      <div id="storyList" class="muted">Loading stories...</div>
+    </div>
+  </main>
+
+  <main id="chatView" class="hidden"></main>
+
+  <footer id="chatFooter" class="hidden">
+    <input id="msgInput" type="text" placeholder="Type what you say or do..." onkeydown="if(event.key==='Enter') handleSend()" />
+    <button id="sendBtn" class="btn btn-primary" onclick="handleSend()">Send</button>
+  </footer>
+
+  <script>
+    const SUPABASE_URL = "https://ggqvmgvhnrpyvbisqbdt.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY"; // Replace with your anon key from index.html
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let currentSessionId = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function setView(view) {
+      ["authView", "storiesView", "chatView"].forEach((id) => el(id).classList.add("hidden"));
+      el(view).classList.remove("hidden");
+      el("chatFooter").classList.toggle("hidden", view !== "chatView");
+      el("backBtn").classList.toggle("hidden", view !== "chatView");
+      el("logoutBtn").classList.toggle("hidden", view === "authView");
+    }
+
+    async function init() {
+      const { data } = await sb.auth.getSession();
+      if (data?.session) {
+        await showStories();
+      } else {
+        el("headerTitle").textContent = "StoryChat AI v2";
+        setView("authView");
+      }
+      if (window.hideStoryChatSplash) window.hideStoryChatSplash();
+    }
+
+    async function signIn() {
+      el("authError").textContent = "";
+      const { error } = await sb.auth.signInWithPassword({
+        email: el("emailInput").value.trim(),
+        password: el("passwordInput").value,
+      });
+      if (error) {
+        el("authError").textContent = error.message;
+        return;
+      }
+      await showStories();
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      currentSessionId = null;
+      el("headerTitle").textContent = "StoryChat AI v2";
+      setView("authView");
+    }
+
+    async function showStories() {
+      el("headerTitle").textContent = "StoryChat AI v2";
+      setView("storiesView");
+      const { data: stories, error } = await sb
+        .from("stories")
+        .select("id, title, premise, is_live")
+        .eq("is_live", true);
+
+      if (error || !stories?.length) {
+        el("storyList").textContent = error ? `Error: ${error.message}` : "No live stories found.";
+        return;
+      }
+
+      el("storyList").innerHTML = "";
+      stories.forEach((s) => {
+        const div = document.createElement("div");
+        div.className = "story-item";
+        div.innerHTML = `<h3>${s.title}</h3><p>${(s.premise || "").slice(0, 120)}...</p>`;
+        div.onclick = () => openStory(s);
+        el("storyList").appendChild(div);
+      });
+    }
+
+    async function openStory(story) {
+      el("headerTitle").textContent = story.title;
+      setView("chatView");
+      el("chatView").innerHTML = "";
+
+      const { data: userData } = await sb.auth.getUser();
+      const userId = userData?.user?.id;
+
+      // Reuse existing session or create a new one
+      let { data: existing } = await sb
+        .from("chat_sessions")
+        .select("id")
+        .eq("story_id", story.id)
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: false })
+        .limit(1);
+
+      if (existing?.length) {
+        currentSessionId = existing[0].id;
+      } else {
+        const { data: created, error } = await sb
+          .from("chat_sessions")
+          .insert({ story_id: story.id, user_id: userId, message_count: 0, story_summary: "" })
+          .select("id")
+          .single();
+        if (error) {
+          addBubble("assistant", `DB Error: ${error.message}`);
+          return;
+        }
+        currentSessionId = created.id;
+      }
+
+      // Show premise + recent messages
+      addBubble("assistant", story.premise || "Story started.");
+      const { data: msgs } = await sb
+        .from("messages")
+        .select("role, content")
+        .eq("session_id", currentSessionId)
+        .order("created_at", { ascending: true });
+      (msgs || []).forEach((m) => addBubble(m.role, m.content));
+    }
+
+    function addBubble(role, text) {
+      const div = document.createElement("div");
+      div.className = `msg ${role === "user" ? "user" : "assistant"}`;
+      div.textContent = text;
+      el("chatView").appendChild(div);
+      el("chatView").scrollTop = el("chatView").scrollHeight;
+    }
+
+    async function handleSend() {
+      const text = el("msgInput").value.trim();
+      if (!text || !currentSessionId) return;
+      el("msgInput").value = "";
+      el("sendBtn").disabled = true;
+      addBubble("user", text);
+
+      const reply = await window.sendStoryChatV2(sb, currentSessionId, text);
+      addBubble("assistant", reply);
+      el("sendBtn").disabled = false;
+      el("msgInput").focus();
+    }
+
+    init();
+  </script>
+</body>
+</html>
