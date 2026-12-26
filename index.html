@@ -295,7 +295,8 @@
     </div>
   </div>
 
-  <div id="situation-tip" style="position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(20,20,28,0.94);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;line-height:1.4;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,0.28);border:1px solid rgba(167,139,250,0.3);z-index:9999;display:none;opacity:0;transition:opacity 0.4s ease;text-align:center;">
+  <div id="situation-tip" style="position:fixed;bottom:84px;left:50%;transform:translateX(-50%);bac
+      <div id="situation-tip" style="position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:rgba(20,20,28,0.94);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;line-height:1.4;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,0.28);border:1px solid rgba(167,139,250,0.3);z-index:9999;display:none;opacity:0;transition:opacity 0.4s ease;text-align:center;">
     Tip: Use <strong>( )</strong> to create any situation or action — e.g. <em>(TTE aate hain)</em> or <em>(phone bajta hai)</em>
   </div>
 
@@ -570,10 +571,35 @@
       loadAdminStories();
     };
 
+    // Cover URL live preview
     document.getElementById("st-cover").oninput = (e) => {
       const img = document.getElementById("st-cover-preview");
       if (e.target.value.trim()) { img.src = e.target.value.trim(); img.style.display = "block"; }
       else { img.style.display = "none"; }
+    };
+
+    // Cover FILE upload to Supabase Storage ("covers" bucket)
+    document.getElementById("st-cover-file").onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const status = document.getElementById("add-story-status");
+      status.textContent = "Uploading cover image...";
+
+      const ext = file.name.split(".").pop() || "jpg";
+      const path = `story-${Date.now()}.${ext}`;
+      const { error: upErr } = await sb.storage.from("covers").upload(path, file, { upsert: true });
+
+      if (upErr) {
+        status.textContent = "Upload error: " + upErr.message;
+        return;
+      }
+
+      const { data } = sb.storage.from("covers").getPublicUrl(path);
+      document.getElementById("st-cover").value = data.publicUrl;
+      const img = document.getElementById("st-cover-preview");
+      img.src = data.publicUrl;
+      img.style.display = "block";
+      status.textContent = "Cover uploaded! Now click Publish / Update Story.";
     };
 
     async function loadAdminStories() {
@@ -613,6 +639,8 @@
           document.getElementById("st-title").value = s.title || "";
           document.getElementById("st-genre").value = s.genre || "";
           document.getElementById("st-cover").value = s.cover_url || "";
+          const img = document.getElementById("st-cover-preview");
+          if (s.cover_url) { img.src = s.cover_url; img.style.display = "block"; } else { img.style.display = "none"; }
           document.getElementById("st-premise").value = s.premise || "";
           document.getElementById("st-characters").value = s.characters_info || "";
           document.getElementById("st-opening").value = s.opening_message || "";
@@ -622,6 +650,9 @@
           document.getElementById("cancel-edit-btn").classList.remove("hidden");
         };
         card.querySelector(`[data-toggle="${s.id}"]`).onclick = async () => {
+          await sb.from("stories").update({ is_live: !s.is_live }).eq("id", s.id);
+          lo
+                  card.querySelector(`[data-toggle="${s.id}"]`).onclick = async () => {
           await sb.from("stories").update({ is_live: !s.is_live }).eq("id", s.id);
           loadAdminStories();
           loadAdminStats();
@@ -673,7 +704,7 @@
     async function loadActivityTab() {
       const lb = document.getElementById("leaderboard-list");
       const sl = document.getElementById("sessions-list");
-      const { data: sessions } = await sb.from(SESSIONS_TABLE).select("id, story_id, message_count, story_summary, updated_at, stories(title)").order("updated_at", { ascending: false }).limit(30);
+      const { data: sessions } = await sb.from(SESSIONS_TABLE).select("id, story_id, message_count, story_summary, updated_at, stories(title)").gt("message_count", 0).order("updated_at", { ascending: false }).limit(30);
       if (!sessions?.length) { lb.innerHTML = `<p class="status">No activity yet.</p>`; sl.innerHTML = `<p class="status">No sessions yet.</p>`; return; }
       const counts = {};
       sessions.forEach((s) => { const title = s.stories?.title || "Unknown"; counts[title] = (counts[title] || 0) + (s.message_count || 0); });
@@ -766,7 +797,7 @@
       const { data: userData } = await sb.auth.getUser();
       const userId = userData?.user?.id;
       if (!userId) return;
-      const { data: sessions } = await sb.from(SESSIONS_TABLE).select("id, story_id, message_count, updated_at, stories(*)").eq("user_id", userId).order("updated_at", { ascending: false });
+      const { data: sessions } = await sb.from(SESSIONS_TABLE).select("id, story_id, message_count, updated_at, stories(*)").eq("user_id", userId).gt("message_count", 0).order("updated_at", { ascending: false });
       if (!sessions?.length) { list.innerHTML = `<p class="status">No saved chats yet. Start a story to see it here!</p>`; return; }
       list.innerHTML = "";
       sessions.forEach((s) => {
